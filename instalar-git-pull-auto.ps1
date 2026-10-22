@@ -44,6 +44,14 @@ $hook = $hook -replace "`r`n", "`n"
 [System.IO.File]::WriteAllText($hookPath, $hook, [System.Text.Encoding]::ASCII)
 
 Write-Host ""
-Write-Host "Listo: el hook post-merge quedó instalado."
-Write-Host "A partir de ahora, cuando un git pull incorpore cambios, Git reconstruirá el motor con: docker compose up -d --build"
+Write-Host "Hook instalado. Aplicando ahora el código que acabas de descargar..."
+docker compose up -d --build
+if ($LASTEXITCODE -ne 0) {
+    Write-Error "No se pudo reconstruir el motor. Revisa que Docker Desktop esté abierto y vuelve a ejecutar: docker compose up -d --build"
+    exit $LASTEXITCODE
+}
+
+Write-Host ""
+Write-Host "Listo: la versión actual está aplicada."
+Write-Host "A partir de ahora, cada git pull que incorpore cambios reconstruirá y reiniciará el motor automáticamente."
 Write-Host "Requisitos: Docker Desktop abierto y ningún stream en procesamiento durante la actualización."
