@@ -24,5 +24,7 @@ jobs:
           ffmpeg -version
       - name: Check Python syntax
         run: python -m compileall -q server
+      - name: Check JavaScript syntax
+        run: node --check dist/app.js
       - name: Run automated tests
         run: python -m unittest discover -s server -v
