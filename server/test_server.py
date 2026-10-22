@@ -31,7 +31,10 @@ class ServerRecoveryTests(unittest.TestCase):
                     try: health=api('/health'); break
                     except OSError:time.sleep(.03)
                 else:self.fail('Server did not start')
-                self.assertEqual(health['version'],'0.3.1'); self.assertFalse(health['semantic'])
+                self.assertEqual(health['version'],'0.3.2'); self.assertFalse(health['semantic'])
+                usage=api('/usage')
+                self.assertIn('gemini',usage['providers']); self.assertIn('groq',usage['providers'])
+                self.assertNotIn('GEMINI_API_KEY',json.dumps(usage)); self.assertNotIn('GROQ_API_KEY',json.dumps(usage))
                 with self.assertRaises(HTTPError) as error:api('/health',auth=False)
                 self.assertEqual(error.exception.code,401)
                 config={'mode':'keywords','criterion':'les cuento','minimum':5,'maximum':10,'context':0,'language':'es'}
