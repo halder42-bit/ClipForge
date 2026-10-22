@@ -1,8 +1,124 @@
 """Procesamiento por bloques: Whisper → selección → MP4 → ZIP."""
-import hashlib, json, math, os, re, subprocess, time, unicodedata, zipfile
+import hashlib, json, math, os, re, subprocess, time, unicodedata, zipfile, threading
 from urllib.request import Request, urlopen
 from urllib.error import HTTPError, URLError
 from pathlib import Path
+from datetime import datetime, timezone
+
+_USAGE_LOCK = threading.RLock()
+_USAGE_PROVIDERS = ('gemini', 'groq')
+
+def _empty_provider_usage():
+    return {'requests': 0, 'prompt_tokens': 0, 'completion_tokens': 0, 'total_tokens': 0,
+            'updated_at': None, 'model': None, 'rate_limit_remaining_tokens': None,
+            'rate_limit_limit_tokens': None, 'rate_limit_reset_tokens': None}
+
+def _empty_usage(date_utc=None):
+    return {'date_utc': date_utc or datetime.now(timezone.utc).date().isoformat(),
+            'providers': {name: _empty_provider_usage() for name in _USAGE_PROVIDERS}}
+
+def _read_json(path, default):
+    try:
+        return json.loads(path.read_text(encoding='utf8'))
+    except (OSError, ValueError, TypeError):
+        return default
+
+def _write_json(path, data):
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temp = path.with_suffix(path.suffix + '.tmp')
+        temp.write_text(json.dumps(data, ensure_ascii=False), encoding='utf8')
+        temp.replace(path)
+        return True
+    except OSError:
+        # Usage tracking must never interrupt video processing (e.g. in isolated tests).
+        return False
+
+def _usage_root():
+    return Path(os.environ.get('DATA_DIR', '/data'))
+
+def _int_or_none(value):
+    try:
+        return max(0, int(value)) if value is not None and str(value).strip() != '' else None
+    except (ValueError, TypeError, OverflowError):
+        return None
+
+def _header(headers, name):
+    try:
+        return headers.get(name) if headers is not None else None
+    except (AttributeError, TypeError):
+        return None
+
+def _usage_event(model, usage, headers=None, gemini=False):
+    usage = usage if isinstance(usage, dict) else {}
+    if gemini:
+        prompt = _int_or_none(usage.get('promptTokenCount')) or 0
+        completion = _int_or_none(usage.get('candidatesTokenCount')) or 0
+        total = _int_or_none(usage.get('totalTokenCount'))
+    else:
+        prompt = _int_or_none(usage.get('prompt_tokens')) or 0
+        completion = _int_or_none(usage.get('completion_tokens')) or 0
+        total = _int_or_none(usage.get('total_tokens'))
+    if total is None:
+        total = prompt + completion
+    return {'model': model, 'prompt_tokens': prompt, 'completion_tokens': completion, 'total_tokens': total,
+            'rate_limit_remaining_tokens': _int_or_none(_header(headers, 'x-ratelimit-remaining-tokens')),
+            'rate_limit_limit_tokens': _int_or_none(_header(headers, 'x-ratelimit-limit-tokens')),
+            'rate_limit_reset_tokens': _header(headers, 'x-ratelimit-reset-tokens')}
+
+def _increment_usage(row, event):
+    row['requests'] = int(row.get('requests', 0)) + 1
+    for key in ('prompt_tokens', 'completion_tokens', 'total_tokens'):
+        row[key] = int(row.get(key, 0)) + int(event.get(key, 0) or 0)
+    row['updated_at'] = datetime.now(timezone.utc).isoformat(timespec='seconds')
+    row['model'] = event.get('model') or row.get('model')
+    for key in ('rate_limit_remaining_tokens', 'rate_limit_limit_tokens', 'rate_limit_reset_tokens'):
+        if event.get(key) is not None:
+            row[key] = event[key]
+
+def _record_global_usage(provider, event):
+    if provider not in _USAGE_PROVIDERS:
+        return
+    day = datetime.now(timezone.utc).date().isoformat()
+    path = _usage_root() / 'ai-usage.json'
+    with _USAGE_LOCK:
+        data = _read_json(path, _empty_usage(day))
+        if data.get('date_utc') != day:
+            data = _empty_usage(day)
+        data.setdefault('providers', {}).setdefault(provider, _empty_provider_usage())
+        _increment_usage(data['providers'][provider], event)
+        _write_json(path, data)
+
+def _record_job_usage(folder, provider, event):
+    path = Path(folder) / 'ai-usage.json'
+    with _USAGE_LOCK:
+        data = _read_json(path, {'providers': {name: _empty_provider_usage() for name in _USAGE_PROVIDERS}})
+        providers = data.setdefault('providers', {})
+        for name in _USAGE_PROVIDERS:
+            providers.setdefault(name, _empty_provider_usage())
+        _increment_usage(providers[provider], event)
+        _write_json(path, data)
+        return data
+
+def usage_snapshot():
+    day = datetime.now(timezone.utc).date().isoformat()
+    path = _usage_root() / 'ai-usage.json'
+    with _USAGE_LOCK:
+        data = _read_json(path, _empty_usage(day))
+        if data.get('date_utc') != day:
+            data = _empty_usage(day)
+        providers = {}
+        for name in _USAGE_PROVIDERS:
+            row = dict(data.get('providers', {}).get(name) or _empty_provider_usage())
+            try:
+                budget = int(os.environ.get(name.upper() + '_DAILY_TOKEN_BUDGET', '0') or 0)
+            except (ValueError, TypeError):
+                budget = 0
+            row['daily_token_budget'] = budget if budget > 0 else None
+            row['estimated_remaining_tokens'] = max(0, budget - int(row.get('total_tokens', 0))) if budget > 0 else None
+            providers[name] = row
+        return {'date_utc': day, 'providers': providers,
+                'note': 'Los tokens usados proceden de la metadata de cada respuesta. El restante diario es estimado solo si configuras un presupuesto; los tokens restantes de rate limit se muestran únicamente si la API los devuelve.'}
 
 
 def run(args):
@@ -112,7 +228,7 @@ INSTRUCTIONS = ('Eres un editor de streams en español, incluyendo expresiones p
     'Si no hay coincidencias devuelve clips vacío. Los tiempos son absolutos y deben estar dentro de los segmentos recibidos.')
 
 
-def gemini_response(payload, progress):
+def gemini_response(payload, progress, on_usage=None):
     key = os.environ.get('GEMINI_API_KEY', '').strip()
     if not key:
         raise ProcessingError('Configura GEMINI_API_KEY en el archivo .env del motor y reinicia el contenedor.')
@@ -128,6 +244,11 @@ def gemini_response(payload, progress):
         try:
             with urlopen(request, timeout=120) as response:
                 data = json.load(response)
+                headers = getattr(response, 'headers', None)
+            event = _usage_event(model, data.get('usageMetadata', {}), headers, gemini=True)
+            _record_global_usage('gemini', event)
+            if on_usage:
+                on_usage(event)
             candidates = data.get('candidates', [])
             if not candidates or candidates[0].get('finishReason') != 'STOP':
                 raise ProcessingError('Gemini no devolvió una respuesta completa (bloqueo o límite de salida). Prueba un criterio más específico y reintenta.')
@@ -158,7 +279,7 @@ def gemini_response(payload, progress):
             raise FallbackRequired('Gemini no respondió después de 3 intentos de conexión. Se intentará Groq si está configurado.') from None
 
 
-def groq_response(payload, progress):
+def groq_response(payload, progress, on_usage=None):
     key=os.environ.get('GROQ_API_KEY', '').strip()
     if not key: raise ProcessingError('Configura GROQ_API_KEY en .env y reinicia el motor.')
     body={'model':os.environ.get('GROQ_MODEL','openai/gpt-oss-120b').strip(),
@@ -170,7 +291,12 @@ def groq_response(payload, progress):
                     headers={'Content-Type':'application/json','Authorization':'Bearer '+key},method='POST')
     for attempt in range(3):
         try:
-            with urlopen(request,timeout=120) as response: data=json.load(response)
+            with urlopen(request,timeout=120) as response:
+                data=json.load(response)
+                headers=getattr(response,'headers',None)
+            event=_usage_event(body['model'],data.get('usage',{}),headers)
+            _record_global_usage('groq',event)
+            if on_usage: on_usage(event)
             choices=data.get('choices',[])
             if not choices or choices[0].get('finish_reason')!='stop':
                 raise ProcessingError('Groq no devolvió una respuesta completa. Reintenta con un criterio más específico; se conserva el avance.')
@@ -201,7 +327,7 @@ def groq_response(payload, progress):
             raise ProcessingError('El motor no pudo conectarse a Groq. Revisa internet y reintenta; se conserva el avance.') from None
 
 
-def semantic_hits(segments, criterion, progress, folder=None):
+def semantic_hits(segments, criterion, progress, folder=None, usage_update=None):
     primary=ai_provider()
     if not ai_ready():
         raise ProcessingError('Configura la clave del proveedor principal en .env y reinicia el motor.')
@@ -209,6 +335,14 @@ def semantic_hits(segments, criterion, progress, folder=None):
     models={'gemini':os.environ.get('GEMINI_MODEL','gemini-2.5-flash'),
             'groq':os.environ.get('GROQ_MODEL','openai/gpt-oss-120b'),
             'openai':os.environ.get('OPENAI_MODEL','gpt-4.1-mini')}
+    def usage_callback(provider):
+        def callback(event):
+            if folder:
+                snapshot = _record_job_usage(folder, provider, event)
+                if usage_update:
+                    try: usage_update(snapshot)
+                    except Exception: pass
+        return callback
     active=primary
     client=None
     if primary=='openai':
@@ -247,8 +381,8 @@ def semantic_hits(segments, criterion, progress, folder=None):
                     time.sleep(delay)
                 requested.add(active)
                 try:
-                    if active=='gemini': raw=gemini_response(payload,progress)
-                    elif active=='groq': raw=groq_response(payload,progress)
+                    if active=='gemini': raw=gemini_response(payload,progress,usage_callback('gemini'))
+                    elif active=='groq': raw=groq_response(payload,progress,usage_callback('groq'))
                     else:
                         response=client.responses.create(model=models[active],store=False,instructions=INSTRUCTIONS,input=payload,text={'format':{'type':'json_object'}})
                         raw=response.output_text
@@ -345,7 +479,7 @@ def process(folder, config, update):
         transcript.write_text(json.dumps(segments,ensure_ascii=False),encoding='utf8')
         del model  # Release model RAM before encoding video.
     update(stage='select',progress=60,message='Analizando la transcripción')
-    hits=keyword_hits(segments,config['criterion']) if config['mode']=='keywords' else semantic_hits(segments,config['criterion'],lambda p,m:update(progress=p,message=m),folder)
+    hits=keyword_hits(segments,config['criterion']) if config['mode']=='keywords' else semantic_hits(segments,config['criterion'],lambda p,m:update(progress=p,message=m),folder,lambda stats:update(ai_usage=stats))
     clips=intervals(hits,duration,config['minimum'],config['maximum'],config['context'])
     update(stage='export')
     for i,c in enumerate(clips):
