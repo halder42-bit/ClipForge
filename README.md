@@ -32,11 +32,24 @@ No se puede garantizar detectar todos los momentos relevantes: la transcripción
 
 ## Validación
 
-22 pruebas automatizadas: frases, intervalos, recorte H.264/AAC real, peticiones Gemini y Groq simuladas, cambio por cuota, continuidad con cachés de ambos proveedores, cuota 429 con reintentos acotados, caché de selección, ocultación de claves, errores y recuperación por HTTP hasta descargar el ZIP. JavaScript y Python verificados sintácticamente. No se ha ejecutado transcripción real ni llamada real a Gemini/Groq (requiere tus claves), ni el actualizador bajo Windows/Docker. No hubo verificación visual en navegador disponible en esta sesión. Prueba un video corto después de actualizar tu PC.
+26 pruebas automatizadas: frases, intervalos, recorte H.264/AAC real, peticiones Gemini y Groq simuladas, cambio por cuota, continuidad con cachés de ambos proveedores, cuota 429 con reintentos acotados, caché de selección, ocultación de claves, errores y recuperación por HTTP hasta descargar el ZIP. GitHub Actions verifica sintaxis de Python y JavaScript y ejecuta las pruebas automatizadas. No se ha ejecutado transcripción real ni llamada real a Gemini/Groq (requiere tus claves), ni el actualizador bajo Windows/Docker. No hubo verificación visual en navegador disponible en esta sesión. Prueba un video corto después de actualizar tu PC.
 
-Actualización Windows: lee **ACTUALIZAR-WINDOWS.md** y ejecuta **actualizar.bat** en la carpeta original.
+Actualización Windows: después de instalar una vez el hook local `post-merge` con `instalar-git-pull-auto.ps1`, abre Docker Desktop y ejecuta `git pull` en la carpeta original. El hook reconstruye el motor con `docker compose up -d --build`. No actualices durante un procesamiento. Si el hook no está instalado, sigue **ACTUALIZAR-WINDOWS.md**.
 
 Fuentes técnicas: https://ai.google.dev/api/generate-content y https://github.com/SYSTRAN/faster-whisper y https://developers.openai.com/api/reference/python/resources/responses/methods/create .
+
+## Consumo de tokens IA (0.3.2)
+
+La web consulta `/usage` y muestra tokens de entrada/salida, total de tokens y solicitudes que el motor registra a partir de la metadata de respuestas de Gemini y Groq. El consumo del día usa fecha UTC y se guarda en el volumen `clips`; cada trabajo también conserva su consumo acumulado, visible mientras se procesa.
+
+Los proveedores no garantizan un endpoint que devuelva el saldo diario gratuito en tokens. Cuando la respuesta incluye encabezados de rate limit, ClipForge los muestra como tokens restantes de esa ventana; no deben confundirse con la cuota diaria. Para mostrar un restante estimado, configura en el archivo local `.env` un presupuesto propio basado en la cuota que ves en la consola del proveedor:
+
+```dotenv
+GEMINI_DAILY_TOKEN_BUDGET=
+GROQ_DAILY_TOKEN_BUDGET=
+```
+
+Deja el valor vacío si no tienes un presupuesto confiable. El restante estimado es presupuesto configurado menos tokens consumidos por ClipForge; no es una lectura oficial de la cuota de Google o Groq. Los contadores incluyen solicitudes hechas desde esta instancia del motor, no uso de las claves en otras aplicaciones.
 
 ## Respaldo por cuota
 Con `AI_PROVIDER=gemini`, `AI_FALLBACK_PROVIDER=groq` y ambas claves, HTTP 429 persistente de Gemini activa Groq en el bloque pendiente y el resto del trabajo. Se conservan resultados completados. Consulta ACTUALIZAR-WINDOWS.md. Groq usa la API https://console.groq.com/docs/openai y JSON mode.
