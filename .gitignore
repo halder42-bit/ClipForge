@@ -1,0 +1,17 @@
+# Secrets: never commit your local environment file
+.env
+.env.*
+!.env.example
+
+# Local data and large files
+/data/
+clips/
+models/
+*.mp4
+*.mkv
+*.mov
+*.wav
+*.zip
+__pycache__/
+*.py[cod]
+.pytest_cache/
