@@ -1,12 +1,33 @@
 # Actualizar tu motor en Windows 11
 
-Los cambios publicados en la web NO cambian automáticamente el Docker de tu PC.
+Los cambios en GitHub no cambian por sí solos el contenedor Docker local. En esta instalación dejamos configurado un hook de Git para que las actualizaciones habituales se hagan con un solo comando.
 
-1. Espera a que termine cualquier trabajo activo. Descarga y extrae el ZIP nuevo.
-2. Abre la carpeta ORIGINAL desde la que ejecutabas `docker compose up` (contiene tu `.env` y `compose.yaml`).
-3. Copia allí el contenido del ZIP y acepta reemplazar archivos. **No cambies el nombre de esa carpeta ni borres tu `.env`.** El ZIP no contiene `.env`; solo `.env.example`. La carpeta original mantiene el mismo proyecto y los mismos volúmenes Docker.
-4. Abre Docker Desktop. Haz doble clic en `actualizar.bat` dentro de la carpeta original. El archivo guarda `.env.backup`, añade variables que falten, reconstruye la imagen y repara permisos del caché de Whisper. No borra volúmenes.
-5. Abre https://clipforge-online.navypoppy512.chatgpt.site y pulsa **Ctrl+F5**. Conecta con tu `APP_TOKEN` habitual. Prueba primero un video corto en Palabras clave. En Mis streams puedes abrir el trabajo fallido y pulsar Reintentar.
+## Actualizaciones habituales (después de la configuración inicial)
+
+1. Espera a que termine cualquier trabajo activo. Abre Docker Desktop.
+2. Abre PowerShell en la carpeta ORIGINAL que contiene `.env` y `compose.yaml`: `C:\\PROYECTOS\\clipforge-source\\clipforge`.
+3. Ejecuta:
+
+   ```powershell
+   git pull
+   ```
+
+4. Si se descargan cambios, el hook `post-merge` ejecuta automáticamente `docker compose up -d --build`. Espera a que finalice y revisa que no muestre errores. Si dice `Already up to date`, no había cambios que aplicar.
+5. Abre la web y pulsa **Ctrl+F5**. Conecta con tu `APP_TOKEN` habitual y comprueba la versión del motor.
+
+No ejecutes `git pull` durante el procesamiento de un stream: el contenedor se reinicia al reconstruirse. Este proceso conserva `.env` y los volúmenes de Compose; no uses `docker compose down -v`.
+
+## Si necesitas instalar o reparar el hook
+
+En PowerShell, desde la carpeta original, ejecuta:
+
+```powershell
+Set-ExecutionPolicy -Scope Process Bypass -Force
+.\\instalar-git-pull-auto.ps1
+```
+
+El instalador guarda una copia si ya existe un hook, instala la reconstrucción automática y reconstruye el motor actual. Requiere Docker Desktop abierto y ningún trabajo activo. Si la reconstrucción automática falla, ejecuta manualmente `docker compose up -d --build` y revisa `docker compose logs --tail=100 clipforge`.
+
 
 Si usabas `docker compose -p NOMBRE` o `COMPOSE_PROJECT_NAME`, mantén exactamente ese nombre. El actualizador debe ejecutarse con la misma configuración de Compose y desde la carpeta original. Si tus trabajos no aparecen, detente y revisa `docker compose ls`: no borres volúmenes ni vuelvas a subir todo.
 
@@ -61,14 +82,23 @@ GROQ_MODEL=openai/gpt-oss-120b
 GROQ_REQUEST_INTERVAL=65
 ```
 
-Crea tu clave en https://console.groq.com/keys . No uses la clave de Gemini en GROQ_API_KEY. No compartas las claves. Copia el ZIP nuevo dentro de la carpeta original, espera a que termine cualquier trabajo y ejecuta `actualizar.bat`. Si editas `.env` después de actualizar, ejecuta `docker compose up -d --force-recreate` para aplicar las claves.
+Crea tu clave en https://console.groq.com/keys . No uses la clave de Gemini en GROQ_API_KEY. No compartas las claves. No necesitas copiar un ZIP: ejecuta `git pull` en la carpeta original cuando no haya un trabajo activo; el hook reconstruye el motor. Si editas `.env`, ejecuta `docker compose up -d --force-recreate` para aplicar las claves.
 
-La página debe indicar «IA disponible: gemini · respaldo automático: groq» y, al conectar, «Motor 0.3.1 conectado». Esto confirma configuración, no valida las claves contra los proveedores. Tras 3 fallos de Gemini por HTTP 429, 500, 502, 503 o 504, o 3 desconexiones/timeouts de red (incluido RemoteDisconnected), el motor envía el bloque pendiente a Groq y usa Groq para el resto de ese trabajo. Los errores de clave/permisos (400/401/403), el modelo inexistente (404), bloqueos de contenido y respuestas JSON inválidas siguen siendo errores explícitos y no activan el respaldo.
+La página debe indicar «IA disponible: gemini · respaldo automático: groq» y, al conectar, «Motor 0.3.2 conectado» después de la actualización. Esto confirma configuración, no valida las claves contra los proveedores. Tras 3 fallos de Gemini por HTTP 429, 500, 502, 503 o 504, o 3 desconexiones/timeouts de red (incluido RemoteDisconnected), el motor envía el bloque pendiente a Groq y usa Groq para el resto de ese trabajo. Los errores de clave/permisos (400/401/403), el modelo inexistente (404), bloqueos de contenido y respuestas JSON inválidas siguen siendo errores explícitos y no activan el respaldo.
 
 Los bloques ya completados con cualquiera de los proveedores se reutilizan al reintentar. Cada nueva ejecución intenta primero Gemini para los bloques pendientes. Si Groq también agota su cuota, el trabajo queda marcado como fallido con avance guardado: espera y usa Reintentar. No se salta contenido silenciosamente ni se declara completo un análisis interrumpido.
 
 Groq espera 65 segundos entre solicitudes nuevas y respeta esperas breves indicadas por el proveedor. Ese intervalo no garantiza disponibilidad ni evita los límites diarios o un bloque que supere el tamaño permitido. Las dos cuentas conservan sus propias cuotas y condiciones de facturación: el motor no cambia de plan ni puede impedir cargos si tú ya habilitaste planes de pago. El respaldo envía transcripción y criterio a Groq, nunca el archivo de video. Para desactivarlo deja `AI_FALLBACK_PROVIDER=` vacío.
 
-## Paquete 0.3.1 actualizado para el nuevo sitio
+## Nuevo en 0.3.2: panel de consumo de IA
 
-La versión 0.3.1 amplía el respaldo a desconexiones transitorias. El actualizador añade automáticamente el nuevo dominio a ALLOWED_ORIGINS, conservando los anteriores y tus claves. Conserva el modelo Gemini que ya tengas configurado; el valor por defecto para instalaciones sin modelo es gemini-2.5-flash. Si tu modelo actual funciona, no lo cambies. El cambio a Groq necesita una clave GROQ_API_KEY válida. Esta versión integra Gemini y Groq; no añade todavía Mistral, OpenRouter, Cloudflare AI ni una sección de pago.
+La página muestra el consumo de tokens informado por las respuestas de Gemini y Groq, las solicitudes del día UTC, el consumo acumulado del análisis actual y, cuando está disponible, el restante de la ventana de rate limit informado por la API.
+
+Gemini y Groq no garantizan que cada respuesta incluya el saldo diario gratuito restante. Si quieres mostrar una estimación de presupuesto diario, añade a tu `.env` un límite que conozcas por la consola del proveedor:
+
+```dotenv
+GEMINI_DAILY_TOKEN_BUDGET=
+GROQ_DAILY_TOKEN_BUDGET=
+```
+
+Los valores vacíos no calculan una cuota restante estimada. Si se configura un presupuesto, la web resta el consumo registrado por ClipForge y lo etiqueta como estimación, no como saldo oficial. Después de editar `.env`, reinicia el motor con `docker compose up -d --force-recreate`.
