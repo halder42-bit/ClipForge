@@ -379,6 +379,7 @@ def semantic_hits(segments, criterion, progress, folder=None, usage_update=None)
                         raise ProcessingError('El intervalo de solicitudes debe estar entre 0 y 300 segundos.')
                     progress(60+int(15*index/max(1,len(starts))),f'Esperando {int(delay)} segundos entre solicitudes a {active}…')
                     time.sleep(delay)
+                progress(60+int(15*index/max(1,len(starts))),f'Consultando {active.capitalize()} · bloque {index+1} de {len(starts)}…')
                 requested.add(active)
                 try:
                     if active=='gemini': raw=gemini_response(payload,progress,usage_callback('gemini'))
