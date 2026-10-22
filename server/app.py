@@ -4,7 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse,parse_qs
-from pipeline import process, ai_provider, ai_ready, fallback_ready, error_message, safe_detail
+from pipeline import process, ai_provider, ai_ready, fallback_ready, error_message, safe_detail, usage_snapshot
 
 ROOT=Path(os.environ.get('DATA_DIR','/data')); ROOT.mkdir(parents=True,exist_ok=True)
 TOKEN=os.environ.get('APP_TOKEN','')
@@ -87,12 +87,17 @@ class Handler(BaseHTTPRequestHandler):
             file=Path(__file__).parent.parent/'dist'/('index.html' if path=='/' else path[1:])
             body=file.read_bytes(); self.send_response(200); self.send_header('Content-Type',{'/':'text/html','/app.js':'text/javascript','/style.css':'text/css','/clipforge-source.zip':'application/zip'}[path]); self.send_header('Content-Length',str(len(body))); self.end_headers(); self.wfile.write(body); return
         if not self.authorized(): return
-        if path=='/health':return self.reply({'ok':True,'version':'0.3.1','semantic':ai_ready(),'provider':ai_provider(),'fallback':'groq' if fallback_ready() else None,'max_bytes':MAX_BYTES})
+        if path=='/health':return self.reply({'ok':True,'version':'0.3.2','semantic':ai_ready(),'provider':ai_provider(),'fallback':'groq' if fallback_ready() else None,'max_bytes':MAX_BYTES})
+        if path=='/usage':return self.reply(usage_snapshot())
         if path=='/jobs':
             with LOCK: jobs=[json.loads(f.read_text()) for f in ROOT.glob('*/job.json')]
             return self.reply(sorted(jobs,key=lambda x:x['created'],reverse=True))
         m=re.fullmatch(r'/jobs/([a-f0-9]{32})',path)
-        if m and (ROOT/m[1]/'job.json').exists():return self.reply(json.loads((ROOT/m[1]/'job.json').read_text()))
+        if m and (ROOT/m[1]/'job.json').exists():
+            job=json.loads((ROOT/m[1]/'job.json').read_text())
+            usage_path=ROOT/m[1]/'ai-usage.json'
+            if usage_path.exists():job['ai_usage']=json.loads(usage_path.read_text(encoding='utf8'))
+            return self.reply(job)
         self.reply({'error':'No encontrado'},404)
     def do_POST(self):
         if not self.authorized():return
