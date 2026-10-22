@@ -1,0 +1,25 @@
+name: ClipForge package
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+      - name: Create source ZIP from tracked files
+        run: git archive --format=zip --prefix=ClipForge/ HEAD -o ClipForge-source.zip
+      - name: Upload ZIP artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ClipForge-source-${{ github.sha }}
+          path: ClipForge-source.zip
+          if-no-files-found: error
+          retention-days: 14
