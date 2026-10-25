@@ -28,4 +28,32 @@ class PipelineTests(unittest.TestCase):
             self.assertEqual(data['streams'][0]['codec_name'],'h264')
             self.assertTrue(any(s['codec_name']=='aac' for s in data['streams']))
 
+
+    def test_z_export_normalizes_delayed_video_start(self):
+        # Regression: a capture can have audio at t=0 while its video stream starts
+        # several seconds later. The exported clip must start both streams at t=0.
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d); source = p/'delayed-video.ts'; target = p/'clip.mp4'
+            subprocess.run([
+                'ffmpeg','-v','error','-y',
+                '-f','lavfi','-i','sine=frequency=440:sample_rate=48000',
+                '-itsoffset','2','-f','lavfi','-i','testsrc=size=160x90:rate=24',
+                '-t','5','-map','1:v:0','-map','0:a:0',
+                '-c:v','libx264','-pix_fmt','yuv420p','-c:a','aac','-f','mpegts',str(source)
+            ], check=True)
+            source_info = json.loads(subprocess.check_output([
+                'ffprobe','-v','error','-show_streams','-of','json',str(source)
+            ]))
+            source_video = next(s for s in source_info['streams'] if s['codec_type']=='video')
+            source_audio = next(s for s in source_info['streams'] if s['codec_type']=='audio')
+            self.assertGreater(float(source_video['start_time']) - float(source_audio['start_time']), 1.5)
+            export_clip(source, target, 0, 4)
+            output_info = json.loads(subprocess.check_output([
+                'ffprobe','-v','error','-show_streams','-of','json',str(target)
+            ]))
+            video = next(s for s in output_info['streams'] if s['codec_type']=='video')
+            audio = next(s for s in output_info['streams'] if s['codec_type']=='audio')
+            self.assertLessEqual(float(video['start_time']), 0.1)
+            self.assertLessEqual(float(audio['start_time']), 0.1)
+
 if __name__=='__main__':unittest.main()

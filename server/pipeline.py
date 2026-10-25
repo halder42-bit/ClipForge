@@ -450,7 +450,15 @@ def safe_detail(exc):
 
 
 def export_clip(source, target, start, end):
-    run(['ffmpeg','-nostdin','-v','error','-y','-ss',str(start),'-i',str(source),'-t',str(end-start),'-map','0:v:0','-map','0:a:0?', '-vf','scale=trunc(iw/2)*2:trunc(ih/2)*2','-pix_fmt','yuv420p','-c:v','libx264','-threads','2','-preset','veryfast','-crf','21','-c:a','aac','-b:a','160k','-movflags','+faststart',str(target)])
+    # Normalize each stream's timestamps independently. Some MPEG captures start
+    # the video track seconds after audio; without this, MP4 playback can hold the
+    # first video frame while audio is already playing.
+    run(['ffmpeg','-nostdin','-v','error','-y','-ss',str(start),'-i',str(source),'-t',str(end-start),
+         '-map','0:v:0','-map','0:a:0?',
+         '-vf','setpts=PTS-STARTPTS,scale=trunc(iw/2)*2:trunc(ih/2)*2',
+         '-af','asetpts=PTS-STARTPTS',
+         '-pix_fmt','yuv420p','-c:v','libx264','-threads','2','-preset','veryfast','-crf','21',
+         '-c:a','aac','-b:a','160k','-movflags','+faststart',str(target)])
 
 
 def process(folder, config, update):
