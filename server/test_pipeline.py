@@ -20,7 +20,7 @@ class PipelineTests(unittest.TestCase):
     def test_real_mp4_export(self):
         with tempfile.TemporaryDirectory() as d:
             p=Path(d); source=p/'source.mp4'; target=p/'clip.mp4'
-            subprocess.run(['ffmpeg','-v','error','-f','lavfi','-i','testsrc=size=160x90:rate=24','-f','lavfi','-i','sine=frequency=440','-t','5','-c:v','libx264','-pix_fmt','yuv420p','-c:a','aac' ,str(source)],check=True)
+            subprocess.run(['ffmpeg','-v','error','-f','lavfi','-i','testsrc=size=160x90:rate=24','-f','lavfi','-i','sine=frequency=440','-t','5','-c:v','libx264','-pix_fmt','yuv420p','-c:a','aac',str(source)],check=True)
             self.assertAlmostEqual(probe(source),5,delta=.1)
             export_clip(source,target,1,3)
             self.assertAlmostEqual(probe(target),2,delta=.15)
