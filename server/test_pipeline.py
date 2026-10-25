@@ -20,7 +20,7 @@ class PipelineTests(unittest.TestCase):
     def test_real_mp4_export(self):
         with tempfile.TemporaryDirectory() as d:
             p=Path(d); source=p/'source.mp4'; target=p/'clip.mp4'
-            subprocess.run(['ffmpeg','-v','error','-f','lavfi','-i','testsrc=size=160x90:rate=24','-f','lavfi','-i','sine=frequency=440','-t','5','-c:v','libx264','-pix_fmt','yuv420p','-c:a','aac',str(source)],check=True)
+            subprocess.run(['ffmpeg','-v','error','-f','lavfi','-i','testsrc=size=160x90:rate=24','-f','lavfi','-i','sine=frequency=440','-t','5','-c:v','libx264','-pix_fmt','yuv420p','-c:a','aac','-f','mpegts',str(source)],check=True)
             self.assertAlmostEqual(probe(source),5,delta=.1)
             export_clip(source,target,1,3)
             self.assertAlmostEqual(probe(target),2,delta=.15)
@@ -33,7 +33,7 @@ class PipelineTests(unittest.TestCase):
         # Regression: a capture can have audio at t=0 while its video stream starts
         # several seconds later. The exported clip must start both streams at t=0.
         with tempfile.TemporaryDirectory() as d:
-            p = Path(d); source = p/'delayed-video.mp4'; target = p/'clip.mp4'
+            p = Path(d); source = p/'delayed-video.ts'; target = p/'clip.mp4'
             subprocess.run([
                 'ffmpeg','-v','error','-y',
                 '-f','lavfi','-i','sine=frequency=440:sample_rate=48000',
@@ -45,7 +45,8 @@ class PipelineTests(unittest.TestCase):
                 'ffprobe','-v','error','-show_streams','-of','json',str(source)
             ]))
             source_video = next(s for s in source_info['streams'] if s['codec_type']=='video')
-            self.assertGreater(float(source_video['start_time']), 1.5)
+            source_audio = next(s for s in source_info['streams'] if s['codec_type']=='audio')
+            self.assertGreater(float(source_video['start_time']) - float(source_audio['start_time']), 1.5)
             export_clip(source, target, 0, 4)
             output_info = json.loads(subprocess.check_output([
                 'ffprobe','-v','error','-show_streams','-of','json',str(target)
