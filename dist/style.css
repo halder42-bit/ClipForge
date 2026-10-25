@@ -5,3 +5,16 @@
 /* AI token usage dashboard */
 .usage-panel{margin:0 0 22px;padding:22px}.usage-panel .panelhead{margin-bottom:10px}.usage-panel .panelhead h2{display:flex;align-items:center;gap:8px}.usage-day{font:500 9px 'DM Sans',sans-serif;color:#8b9582;letter-spacing:1px}.usage-intro,.usage-footnote{font-size:10px;line-height:1.7;color:#839078;margin:0 0 16px}.usage-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.usage-card{border:1px solid #e5e9df;border-radius:10px;padding:17px;background:linear-gradient(135deg,#fff,#fbfcf8);min-width:0}.usage-card-head{display:flex;align-items:center;justify-content:space-between;gap:10px}.usage-card-head h3{font:700 14px Manrope,sans-serif;margin:0}.usage-pill{font-size:9px;color:#60754b;background:#edf4e5;border-radius:20px;padding:5px 8px;white-space:nowrap}.usage-primary{display:flex;flex-direction:column;gap:4px;padding:18px 0 14px;border-bottom:1px solid #edf0e8}.usage-primary strong{font:800 clamp(20px,2.3vw,29px)/1.2 Manrope,sans-serif;letter-spacing:-.8px;color:#34482b;overflow-wrap:anywhere}.usage-primary span{font-size:10px;color:#839078}.usage-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding-top:13px}.usage-metrics div{min-width:0}.usage-metrics small{display:block;font-size:9px;line-height:1.5;color:#8a9580}.usage-metrics strong{display:block;font-size:12px;margin-top:5px;color:#34452b;overflow-wrap:anywhere}.usage-note{font-size:9px;line-height:1.6;color:#87917d;margin:12px 0 0;min-height:29px}.usage-footnote{margin:13px 0 0;font-size:9px}.usage-panel .secondary{white-space:nowrap}
 @media(max-width:800px){.usage-grid{grid-template-columns:1fr}.usage-panel{padding:17px}.usage-metrics{gap:5px}.usage-metrics small{font-size:8px}}
+
+
+/* Clip previews and individual deletion */
+.clipvisual{width:100%;border:0;padding:0;overflow:hidden;isolation:isolate}
+.clipthumbnail{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2}
+.clipvisual::after{content:"";position:absolute;inset:0;background:linear-gradient(transparent 45%,#0008);z-index:-1}
+.clipvisual .clipplay{position:static;display:grid;place-items:center;width:50px;height:50px;border-radius:50%;background:#17251dcc;color:var(--lime);font-size:25px;padding-left:3px;box-shadow:0 2px 12px #0003}
+.clipvisual .clipduration{padding:3px 6px;border-radius:4px;background:#142218b3}
+.clipactions{display:flex;align-items:stretch;gap:8px;margin-top:7px}
+.clipbody .clipactions button{margin-top:0;min-height:40px}
+.clipbody .clipdownload{flex:1;width:auto}
+.clipbody .clipdelete{flex:0 0 40px;width:40px;display:grid;place-items:center;padding:8px;color:#9b4343}
+.clipdelete:hover{background:#fff0ee;border-color:#e4b6b0}

@@ -1,5 +1,5 @@
 """Real HTTP + FFmpeg recovery; transcript fixture avoids network/model download."""
-import json, os, socket, subprocess, sys, tempfile, time, unittest
+import io, json, os, shutil, socket, subprocess, sys, tempfile, time, unittest, zipfile
 from pathlib import Path
 from urllib.request import Request, urlopen
 from urllib.error import HTTPError
@@ -52,8 +52,52 @@ class ServerRecoveryTests(unittest.TestCase):
                 self.assertEqual(len(done['clips']),1)
                 ticket=api('/jobs/'+ident+'/ticket/clips.zip','POST')
                 with urlopen(base+ticket['url']) as response:self.assertTrue(response.read().startswith(b'PK'))
+                # Existing jobs get on-demand thumbnails without another AI request.
+                thumb=api('/jobs/'+ident+'/ticket/clip-001.jpg','POST')
+                with urlopen(base+thumb['url']) as response:
+                    self.assertEqual(response.headers['Content-Type'],'image/jpeg')
+                    self.assertTrue(response.read().startswith(b'\xff\xd8'))
+                with self.assertRaises(HTTPError) as error:
+                    urlopen(base+'/jobs/'+ident+'/files/clip-001.jpg')
+                self.assertEqual(error.exception.code,403)
+                with self.assertRaises(HTTPError) as error:
+                    api('/jobs/'+ident+'/clips/clip-001.mp4','DELETE',auth=False)
+                self.assertEqual(error.exception.code,401)
+                # Simulate a second completed clip and verify the rebuilt archive.
+                shutil.copyfile(folder/'clip-001.mp4',folder/'clip-002.mp4')
+                done['clips'].append({**done['clips'][0],'file':'clip-002.mp4'})
+                (folder/'job.json').write_text(json.dumps(done))
+                removed=api('/jobs/'+ident+'/clips/clip-001.mp4','DELETE')
+                self.assertEqual([c['file'] for c in removed['clips']],['clip-002.mp4'])
+                self.assertFalse((folder/'clip-001.mp4').exists())
+                self.assertFalse((folder/'clip-001.jpg').exists())
+                self.assertTrue((folder/'source.video').exists())
+                self.assertTrue((folder/'transcript.json').exists())
+                ticket=api('/jobs/'+ident+'/ticket/clips.zip','POST')
+                with urlopen(base+ticket['url']) as response:
+                    with zipfile.ZipFile(io.BytesIO(response.read())) as archive:
+                        self.assertEqual(archive.namelist(),['clip-002.mp4'])
+                with self.assertRaises(HTTPError) as error:
+                    api('/jobs/'+ident+'/ticket/clip-001.jpg','POST')
+                self.assertEqual(error.exception.code,404)
+                with self.assertRaises(HTTPError) as error:
+                    api('/jobs/'+ident+'/clips/clip-001.mp4','DELETE')
+                self.assertEqual(error.exception.code,404)
+                # Active processing cannot be modified.
+                removed['status']='running'
+                (folder/'job.json').write_text(json.dumps(removed))
+                with self.assertRaises(HTTPError) as error:
+                    api('/jobs/'+ident+'/clips/clip-002.mp4','DELETE')
+                self.assertEqual(error.exception.code,409)
+                removed['status']='complete'
+                (folder/'job.json').write_text(json.dumps(removed))
+                last=api('/jobs/'+ident+'/clips/clip-002.mp4','DELETE')
+                self.assertEqual(last['clips'],[])
+                self.assertEqual(last['message'],'Todos los clips fueron eliminados.')
+                self.assertFalse((folder/'clips.zip').exists())
                 self.assertEqual(api('/jobs/'+ident,'DELETE'),{'ok':True})
             finally:
                 proc.terminate(); proc.communicate(timeout=5)
 
 if __name__=='__main__':unittest.main()
+

@@ -1,5 +1,5 @@
 """Servidor privado de un usuario. Un worker; archivos y estado persistentes."""
-import hashlib,hmac,json,os,re,secrets,threading,time,traceback
+import hashlib,hmac,json,os,re,secrets,threading,time,traceback,subprocess,zipfile
 from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from pathlib import Path
@@ -55,7 +55,7 @@ class Handler(BaseHTTPRequestHandler):
         p=urlparse(self.path); return p.path,parse_qs(p.query)
     def do_GET(self):
         path,q=self.route()
-        m=re.fullmatch(r'/jobs/([a-f0-9]{32})/files/(clip-\d+\.mp4|clips\.zip)',path)
+        m=re.fullmatch(r'/jobs/([a-f0-9]{32})/files/(clip-\d+\.mp4|clip-\d+\.jpg|clips\.zip)',path)
         if m:
             try:
                 exp=int(q.get('expires',['0'])[0]); signature=q.get('signature',[''])[0]
@@ -70,7 +70,7 @@ class Handler(BaseHTTPRequestHandler):
                     if not match: return self.reply({'error':'Rango inválido'},416)
                     begin=int(match[1]); end=min(int(match[2]) if match[2] else end,end); status=206
                     if begin>end: return self.reply({'error':'Rango inválido'},416)
-                self.send_response(status); self.cors(); self.send_header('Content-Type','video/mp4' if file.suffix=='.mp4' else 'application/zip')
+                self.send_response(status); self.cors(); self.send_header('Content-Type',{'.mp4':'video/mp4','.jpg':'image/jpeg','.zip':'application/zip'}[file.suffix])
                 self.send_header('Accept-Ranges','bytes'); self.send_header('Content-Length',str(end-begin+1)); self.send_header('Cache-Control','private, no-store')
                 if status==206:self.send_header('Content-Range',f'bytes {begin}-{end}/{size}')
                 if q.get('download')==['1']:self.send_header('Content-Disposition',f'attachment; filename="{file.name}"')
@@ -102,9 +102,25 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.authorized():return
         path,_=self.route()
-        m=re.fullmatch(r'/jobs/([a-f0-9]{32})/ticket/(clip-\d+\.mp4|clips\.zip)',path)
+        m=re.fullmatch(r'/jobs/([a-f0-9]{32})/ticket/(clip-\d+\.mp4|clip-\d+\.jpg|clips\.zip)',path)
         if m:
-            if not (ROOT/m[1]/m[2]).is_file():return self.reply({'error':'Archivo no encontrado'},404)
+            with LOCK:
+                folder=ROOT/m[1]
+                if m[2].endswith('.jpg'):
+                    if not (folder/'job.json').is_file():return self.reply({'error':'Trabajo no encontrado'},404)
+                    job=json.loads((folder/'job.json').read_text())
+                    video=Path(m[2]).with_suffix('.mp4').name
+                    if job['status']!='complete' or not any(c['file']==video for c in job.get('clips',[])):
+                        return self.reply({'error':'Clip no disponible'},404)
+                    if not (folder/m[2]).is_file():
+                        try:
+                            subprocess.run(['ffmpeg','-nostdin','-v','error','-y','-i',str(folder/video),
+                                '-vf','thumbnail=30,scale=640:-2','-frames:v','1','-threads','1',
+                                '-q:v','4',str(folder/m[2])],check=True,capture_output=True,timeout=30)
+                        except (OSError,subprocess.SubprocessError):
+                            (folder/m[2]).unlink(missing_ok=True)
+                            return self.reply({'error':'No se pudo crear la miniatura. Puedes reproducir el clip.'},503)
+                if not (folder/m[2]).is_file():return self.reply({'error':'Archivo no encontrado'},404)
             target=f'/jobs/{m[1]}/files/{m[2]}'; exp=int(time.time())+3600
             sig=hmac.new(TOKEN.encode(),f'{target}:{exp}'.encode(),hashlib.sha256).hexdigest()
             return self.reply({'url':f'{target}?expires={exp}&signature={sig}'})
@@ -164,7 +180,39 @@ class Handler(BaseHTTPRequestHandler):
             (folder/'source.part').unlink(missing_ok=True);save(folder,status='failed',message=str(e));self.reply({'error':str(e)},400)
     def do_DELETE(self):
         if not self.authorized():return
-        path,_=self.route(); m=re.fullmatch(r'/jobs/([a-f0-9]{32})',path)
+        path,_=self.route()
+        clip=re.fullmatch(r'/jobs/([a-f0-9]{32})/clips/(clip-\d+\.mp4)',path)
+        if clip:
+            with LOCK:
+                folder=ROOT/clip[1]
+                if not (folder/'job.json').is_file():return self.reply({'error':'Trabajo no encontrado'},404)
+                job=json.loads((folder/'job.json').read_text())
+                if job['status']!='complete':return self.reply({'error':'Espera a que termine el procesamiento.'},409)
+                remaining=[c for c in job.get('clips',[]) if c['file']!=clip[2]]
+                if len(remaining)==len(job.get('clips',[])):return self.reply({'error':'Clip no encontrado'},404)
+                temp=folder/'clips-delete.tmp'
+                backup=folder/'clips-delete.bak'
+                archive=folder/'clips.zip'
+                try:
+                    # Build before changing the job: a failed export leaves its clips intact.
+                    if remaining:
+                        with zipfile.ZipFile(temp,'w',compression=zipfile.ZIP_STORED,allowZip64=True) as z:
+                            for c in remaining:z.write(folder/c['file'],c['file'])
+                    if archive.exists():archive.replace(backup)
+                    try:
+                        if remaining:temp.replace(archive)
+                        job=save(folder,clips=remaining,message='Clips listos' if remaining else 'Todos los clips fueron eliminados.')
+                    except OSError:
+                        archive.unlink(missing_ok=True)
+                        if backup.exists():backup.replace(archive)
+                        raise
+                except OSError:
+                    temp.unlink(missing_ok=True)
+                    return self.reply({'error':'No se pudo actualizar el ZIP. Revisa el espacio disponible y reintenta.'},500)
+                for file in (folder/clip[2],folder/Path(clip[2]).with_suffix('.jpg'),backup):
+                    file.unlink(missing_ok=True)
+            return self.reply(job)
+        m=re.fullmatch(r'/jobs/([a-f0-9]{32})',path)
         if not m or not (ROOT/m[1]/'job.json').exists():return self.reply({'error':'No encontrado'},404)
         import shutil
         with LOCK:
@@ -174,3 +222,4 @@ class Handler(BaseHTTPRequestHandler):
         self.reply({'ok':True})
 
 if __name__=='__main__':ThreadingHTTPServer(('0.0.0.0',int(os.environ.get('PORT','8000'))),Handler).serve_forever()
+

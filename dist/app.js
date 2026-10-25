@@ -66,8 +66,86 @@ $('retry').onclick=async()=>{try{$('retry').disabled=true;await api('/jobs/'+act
 function el(tag,cls,text){const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n;}
 async function signed(job,name){const r=await api('/jobs/'+job+'/ticket/'+name,{method:'POST'});return base+r.url;}
 async function download(job,name){try{const url=await signed(job,name);const a=el('a');a.href=url+'&download=1';a.target='_blank';a.rel='noopener';document.body.append(a);a.click();a.remove();}catch(e){message(e.message);}}
-function renderClips(j){if($('history').classList.contains('hidden'))$('results').classList.remove('hidden');$('resultsTitle').textContent=j.clips.length+' clips encontrados';$('resultsSubtitle').textContent=j.name;$('clipGrid').replaceChildren();$('downloadAll').disabled=!j.clips.length;$('downloadAll').onclick=()=>download(j.id,'clips.zip');if(!j.clips.length){$('clipGrid').append(el('div','empty','No hay coincidencias con este criterio. Prueba otras palabras o una descripción más amplia.'));return;}j.clips.forEach((c,i)=>{const card=el('article','clip');const visual=el('button','clipvisual','▶');visual.style.width='100%';visual.style.border='0';visual.setAttribute('aria-label','Reproducir '+c.title);visual.append(el('span','',Math.round(c.end-c.start)+' s · MP4'));visual.onclick=async()=>{try{$('previewTitle').textContent=c.title;$('previewVideo').src=await signed(j.id,c.file);$('preview').showModal();}catch(e){message(e.message);}};const b=el('div','clipbody');b.append(el('h3','',String(i+1).padStart(2,'0')+' · '+c.title),el('p','',time(c.start)+' → '+time(c.end)),el('p','',c.reason));const d=el('button','secondary','↓ Descargar MP4');d.onclick=()=>download(j.id,c.file);b.append(d);card.append(visual,b);$('clipGrid').append(card);});}
+const thumbnailQueue=[];
+let thumbnailRequests=0,clipDeletionPending=false;
+function loadThumbnail(job,clip,img){
+  thumbnailQueue.push(async()=>{
+    if(!img.isConnected)return;
+    try{
+      const url=await signed(job,clip.file.replace(/\.mp4$/,'.jpg'));
+      if(img.isConnected)img.src=url;
+    }catch(e){/* Playback remains available when a thumbnail cannot be generated. */}
+  });
+  drainThumbnails();
+}
+function drainThumbnails(){
+  while(thumbnailRequests<3&&thumbnailQueue.length){
+    const task=thumbnailQueue.shift();thumbnailRequests++;
+    task().finally(()=>{thumbnailRequests--;drainThumbnails();});
+  }
+}
+function renderClips(j){
+  if($('history').classList.contains('hidden'))$('results').classList.remove('hidden');
+  $('resultsTitle').textContent=j.clips.length+' clips encontrados';
+  $('resultsSubtitle').textContent=j.name;
+  $('clipGrid').replaceChildren();
+  $('downloadAll').disabled=!j.clips.length;
+  $('downloadAll').onclick=()=>download(j.id,'clips.zip');
+  if(!j.clips.length){
+    $('clipGrid').append(el('div','empty',j.message==='Todos los clips fueron eliminados.'?j.message:'No hay coincidencias con este criterio. Prueba otras palabras o una descripción más amplia.'));
+    return;
+  }
+  j.clips.forEach((c,i)=>{
+    const card=el('article','clip');
+    const visual=el('button','clipvisual');
+    visual.type='button';
+    visual.setAttribute('aria-label','Reproducir '+c.title);
+    const img=el('img','clipthumbnail');
+    img.alt='';img.decoding='async';
+    img.onerror=()=>img.classList.add('hidden');
+    const play=el('span','clipplay','▶');
+    play.setAttribute('aria-hidden','true');
+    visual.append(img,play,el('span','clipduration',Math.round(c.end-c.start)+' s · MP4'));
+    visual.onclick=async()=>{
+      try{
+        $('previewTitle').textContent=c.title;
+        $('previewVideo').src=await signed(j.id,c.file);
+        $('preview').showModal();
+      }catch(e){message(e.message);}
+    };
+    const body=el('div','clipbody');
+    body.append(el('h3','',String(i+1).padStart(2,'0')+' · '+c.title),el('p','',time(c.start)+' → '+time(c.end)),el('p','',c.reason));
+    const actions=el('div','clipactions');
+    const downloadButton=el('button','secondary clipdownload','↓ Descargar MP4');
+    downloadButton.onclick=()=>download(j.id,c.file);
+    const remove=el('button','secondary clipdelete');
+    remove.type='button';remove.title='Eliminar clip';
+    remove.setAttribute('aria-label','Eliminar clip: '+c.title);
+    // Static icon markup only; clip titles are assigned with textContent.
+    remove.innerHTML='<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M9 6V4h6v2M5 6l1 14h12l1-14M10 10v6M14 10v6"/></svg>';
+    remove.onclick=async()=>{
+      if(remove.disabled||clipDeletionPending)return;
+      if(!confirm('¿Eliminar el clip «'+c.title+'»?\n\nSe quitará del servidor y del ZIP. Los demás clips y el stream original se conservarán. Esta acción no se puede deshacer.'))return;
+      clipDeletionPending=true;remove.disabled=true;downloadButton.disabled=true;visual.disabled=true;
+      remove.setAttribute('aria-label','Eliminando clip');
+      try{
+        const updated=await api('/jobs/'+j.id+'/clips/'+c.file,{method:'DELETE'});
+        if(active===j.id){renderClips(updated);message('Clip eliminado. El ZIP se actualizó.');}
+        await history();
+      }catch(e){message('No se pudo eliminar el clip: '+e.message);}
+      finally{
+        clipDeletionPending=false;remove.disabled=false;downloadButton.disabled=false;visual.disabled=false;
+        remove.setAttribute('aria-label','Eliminar clip: '+c.title);
+      }
+    };
+    actions.append(downloadButton,remove);body.append(actions);
+    card.append(visual,body);$('clipGrid').append(card);
+    loadThumbnail(j.id,c,img);
+  });
+}
+
 $('preview').addEventListener('close',()=>{$('previewVideo').pause();$('previewVideo').removeAttribute('src');$('previewVideo').load();});
 async function history(){try{const jobs=await api('/jobs');$('jobCount').textContent=jobs.length;$('historyList').replaceChildren();if(!jobs.length)$('historyList').append(el('div','empty','Todavía no has analizado ningún stream. Crea tu primer proyecto.'));for(const j of jobs){const r=el('div','historyrow'),info=el('div');info.append(el('strong','',j.name),el('small','',new Date(j.created*1000).toLocaleString('es-CO')+' · '+({complete:'Listo · '+j.clips.length+' clips',failed:'Error',running:'Analizando',queued:'En cola',uploading:'Pendiente de subida'}[j.status]||j.status)));const open=el('button','secondary','Abrir');open.onclick=()=>{active=j.id;localStorage.setItem('clipforge-job',active);view('new');};r.append(info,open);if(['complete','failed','uploading'].includes(j.status)){const del=el('button','secondary','Eliminar');del.onclick=async()=>{if(!confirm('¿Eliminar este stream y sus clips del servidor?'))return;try{await api('/jobs/'+j.id,{method:'DELETE'});if(active===j.id){active=null;clearTimeout(timer);localStorage.removeItem('clipforge-job');jobUsage=null;renderUsage();$('results').classList.add('hidden');$('processing').classList.add('hidden');$('analyze').disabled=false;}await history();}catch(e){message(e.message);}};r.append(del);}$('historyList').append(r);}}catch(e){message(e.message);}}
 window.addEventListener('beforeunload',e=>{if(uploading){e.preventDefault();e.returnValue='';}});
 if(base&&token)connect().catch(()=>message('Vuelve a conectar el motor para continuar.'));
+
