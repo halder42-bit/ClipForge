@@ -3,6 +3,9 @@ from pathlib import Path
 from unittest.mock import patch
 from urllib.error import HTTPError
 import pipeline
+import httpx
+from openai import OpenAI
+from contextlib import contextmanager
 
 ENV={'AI_PROVIDER':'gemini','GEMINI_API_KEY':'gemini-test','AI_FALLBACK_PROVIDER':'groq','GROQ_API_KEY':'groq-secret','GEMINI_REQUEST_INTERVAL':'0','GROQ_REQUEST_INTERVAL':'0'}
 SEGMENTS=[{'start':0,'end':10,'text':'Primera historia'}, {'start':310,'end':320,'text':'Segunda historia'}, {'start':610,'end':620,'text':'Tercera historia'}]
@@ -78,24 +81,76 @@ class FallbackTests(unittest.TestCase):
             self.assertEqual(call.call_count,3)
             self.assertEqual([c.args[0] for c in sleep.call_args_list],[20,40])
 
+    @contextmanager
+    def groq_transport(self, handler):
+        client=OpenAI(api_key='groq-secret', base_url='https://api.groq.com/openai/v1',
+                      max_retries=0, http_client=httpx.Client(transport=httpx.MockTransport(handler)))
+        with patch('openai.OpenAI', return_value=client) as factory:
+            yield factory
+
     def test_groq_http_request_and_diagnostic_redaction(self):
-        response={'choices':[{'finish_reason':'stop','message':{'content':EMPTY}}]}
-        with patch('pipeline.urlopen',return_value=io.StringIO(json.dumps(response))) as call:
-            self.assertEqual(pipeline.groq_response('transcript',lambda *x:None),EMPTY)
-            req=call.call_args.args[0]
-            self.assertEqual(req.get_header('Authorization'),'Bearer groq-secret')
-            self.assertEqual(req.full_url,'https://api.groq.com/openai/v1/chat/completions')
-            self.assertEqual(json.loads(req.data)['model'],'openai/gpt-oss-120b')
+        events=[]
+        def handler(req):
+            self.assertEqual(req.headers['Authorization'],'Bearer groq-secret')
+            self.assertEqual(str(req.url),'https://api.groq.com/openai/v1/chat/completions')
+            self.assertNotIn('Python-urllib',req.headers['User-Agent'])
+            body=json.loads(req.content)
+            self.assertEqual(body['model'],'openai/gpt-oss-120b')
+            self.assertEqual(body['reasoning_effort'],'low')
+            self.assertEqual(body['response_format'],{'type':'json_object'})
+            return httpx.Response(200,json={'choices':[{'finish_reason':'stop','message':{'content':EMPTY}}],
+                'usage':{'prompt_tokens':10,'completion_tokens':5,'total_tokens':15}},
+                headers={'x-ratelimit-remaining-tokens':'500'})
+        with self.groq_transport(handler) as factory, patch('pipeline._record_global_usage') as record:
+            self.assertEqual(pipeline.groq_response('transcript',lambda *x:None,events.append),EMPTY)
+            self.assertEqual(factory.call_args.kwargs['max_retries'],0)
+            self.assertEqual(factory.call_args.kwargs['api_key'],'groq-secret')
+            self.assertEqual(events[0]['total_tokens'],15)
+            self.assertEqual(events[0]['rate_limit_remaining_tokens'],500)
+            record.assert_called_once()
         self.assertNotIn('groq-secret',pipeline.safe_detail(RuntimeError('groq-secret')))
 
     def test_groq_retry_after_respected_and_quota_bounded(self):
-        with patch('pipeline.urlopen',side_effect=HTTPError('url',429,'quota',{'Retry-After':'7'},None)) as call, patch('pipeline.time.sleep') as sleep:
+        calls=[]
+        def handler(req):
+            calls.append(req)
+            return httpx.Response(429,json={'error':{'message':'quota'}},headers={'Retry-After':'7'})
+        with self.groq_transport(handler), patch('pipeline.time.sleep') as sleep:
             with self.assertRaises(pipeline.QuotaError):pipeline.groq_response('test',lambda *x:None)
-            self.assertEqual(call.call_count,3)
+            self.assertEqual(len(calls),3)
             self.assertEqual([x.args[0] for x in sleep.call_args_list],[7,7])
 
     def test_partial_output_not_cached_as_success(self):
-        with patch('pipeline.urlopen',return_value=io.StringIO(json.dumps({'choices':[{'finish_reason':'length','message':{'content':EMPTY}}]}))):
+        def handler(req):
+            return httpx.Response(200,json={'choices':[{'finish_reason':'length','message':{'content':EMPTY}}]})
+        with self.groq_transport(handler):
             with self.assertRaises(pipeline.ProcessingError):pipeline.groq_response('test',lambda *x:None)
+
+    def test_groq_status_errors_are_specific_and_do_not_expose_response(self):
+        for status,expected in [(401,'clave'),(403,'HTTP 403'),(404,'GROQ_MODEL'),(400,'formato')]:
+            with self.subTest(status=status):
+                def handler(req):
+                    return httpx.Response(status,text='groq-secret sensitive response')
+                with self.groq_transport(handler):
+                    with self.assertRaisesRegex(pipeline.ProcessingError,expected) as error:
+                        pipeline.groq_response('test',lambda *x:None)
+                    self.assertNotIn('groq-secret',str(error.exception))
+                    self.assertNotIn('sensitive response',str(error.exception))
+
+    def test_groq_connection_error_is_safe(self):
+        def handler(req):
+            raise httpx.ConnectError('groq-secret',request=req)
+        with self.groq_transport(handler):
+            with self.assertRaisesRegex(pipeline.ProcessingError,'conectarse') as error:
+                pipeline.groq_response('test',lambda *x:None)
+            self.assertNotIn('groq-secret',str(error.exception))
+
+    def test_long_retry_after_does_not_retry_early(self):
+        def handler(req):
+            return httpx.Response(429,json={'error':{'message':'quota'}},headers={'Retry-After':'180'})
+        with self.groq_transport(handler), patch('pipeline.time.sleep') as sleep:
+            with self.assertRaisesRegex(pipeline.QuotaError,'espera prolongada'):
+                pipeline.groq_response('test',lambda *x:None)
+            sleep.assert_not_called()
 
 if __name__=='__main__': unittest.main()

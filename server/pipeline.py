@@ -280,6 +280,7 @@ def gemini_response(payload, progress, on_usage=None):
 
 
 def groq_response(payload, progress, on_usage=None):
+    from openai import OpenAI, APIStatusError, APIConnectionError
     key=os.environ.get('GROQ_API_KEY', '').strip()
     if not key: raise ProcessingError('Configura GROQ_API_KEY en .env y reinicia el motor.')
     body={'model':os.environ.get('GROQ_MODEL','openai/gpt-oss-120b').strip(),
@@ -287,44 +288,47 @@ def groq_response(payload, progress, on_usage=None):
           'response_format':{'type':'json_object'}, 'max_completion_tokens':2048}
     if body['model'].startswith('openai/gpt-oss-'):
         body['reasoning_effort']='low'
-    request=Request('https://api.groq.com/openai/v1/chat/completions',data=json.dumps(body).encode(),
-                    headers={'Content-Type':'application/json','Authorization':'Bearer '+key},method='POST')
-    for attempt in range(3):
-        try:
-            with urlopen(request,timeout=120) as response:
-                data=json.load(response)
-                headers=getattr(response,'headers',None)
-            event=_usage_event(body['model'],data.get('usage',{}),headers)
-            _record_global_usage('groq',event)
-            if on_usage: on_usage(event)
-            choices=data.get('choices',[])
-            if not choices or choices[0].get('finish_reason')!='stop':
-                raise ProcessingError('Groq no devolvió una respuesta completa. Reintenta con un criterio más específico; se conserva el avance.')
-            content=choices[0].get('message',{}).get('content')
-            if not isinstance(content,str): raise ProcessingError('Groq devolvió una respuesta vacía. Reintenta más tarde.')
-            return content
-        except HTTPError as exc:
-            if exc.code in (429,500,502,503,504) and attempt<2:
-                try: delay=float(exc.headers.get('Retry-After', '60'))
-                except (ValueError,TypeError): delay=60
-                # Never retry before a long provider-requested wait has elapsed.
-                if not math.isfinite(delay) or delay>120:
-                    raise QuotaError('Groq pide una espera prolongada. Se guardó el avance; pulsa Reintentar más tarde.') from None
-                delay=max(1,delay)
-                progress(60,f'Groq ocupado o con límite temporal. Reintentando en {int(delay)} segundos…')
-                time.sleep(delay)
-                continue
-            if exc.code==429:
-                raise QuotaError('Groq también alcanzó su cuota. Se conserva el avance de Gemini y Groq. Pulsa Reintentar cuando vuelva a haber cuota.') from None
-            if exc.code in (401,403):
-                raise ProcessingError('Groq rechazó la clave o el acceso. Revisa GROQ_API_KEY en .env y los permisos de tu cuenta. No uses la clave de Gemini.') from None
-            if exc.code==404:
-                raise ProcessingError('GROQ_MODEL no está disponible. Revisa los modelos habilitados en Groq Console.') from None
-            if exc.code in (400,413):
-                raise ProcessingError('Groq rechazó el formato o tamaño del bloque. Revisa GROQ_MODEL y sus límites. HTTP '+str(exc.code)) from None
-            raise ProcessingError('Groq no está disponible. Reintenta más tarde. HTTP '+str(exc.code)) from None
-        except (URLError,TimeoutError):
-            raise ProcessingError('El motor no pudo conectarse a Groq. Revisa internet y reintenta; se conserva el avance.') from None
+    # Use the same SDK transport verified against Groq; retries remain bounded here.
+    with OpenAI(api_key=key, base_url='https://api.groq.com/openai/v1',
+                timeout=120, max_retries=0) as client:
+        for attempt in range(3):
+            try:
+                response=client.chat.completions.with_raw_response.create(**body)
+                data=response.parse().model_dump()
+                headers=response.headers
+                event=_usage_event(body['model'],data.get('usage',{}),headers)
+                _record_global_usage('groq',event)
+                if on_usage: on_usage(event)
+                choices=data.get('choices',[])
+                if not choices or choices[0].get('finish_reason')!='stop':
+                    raise ProcessingError('Groq no devolvió una respuesta completa. Reintenta con un criterio más específico; se conserva el avance.')
+                content=choices[0].get('message',{}).get('content')
+                if not isinstance(content,str): raise ProcessingError('Groq devolvió una respuesta vacía. Reintenta más tarde.')
+                return content
+            except APIStatusError as exc:
+                if exc.status_code in (429,500,502,503,504) and attempt<2:
+                    try: delay=float(exc.response.headers.get('Retry-After', '60'))
+                    except (ValueError,TypeError): delay=60
+                    # Never retry before a long provider-requested wait has elapsed.
+                    if not math.isfinite(delay) or delay>120:
+                        raise QuotaError('Groq pide una espera prolongada. Se guardó el avance; pulsa Reintentar más tarde.') from None
+                    delay=max(1,delay)
+                    progress(60,f'Groq ocupado o con límite temporal. Reintentando en {int(delay)} segundos…')
+                    time.sleep(delay)
+                    continue
+                if exc.status_code==429:
+                    raise QuotaError('Groq también alcanzó su cuota. Se conserva el avance de Gemini y Groq. Pulsa Reintentar cuando vuelva a haber cuota.') from None
+                if exc.status_code == 403:
+                    raise ProcessingError('Groq denegó el acceso (HTTP 403). Revisa los permisos del proyecto o un bloqueo de red; este error no confirma que la clave sea incorrecta.') from None
+                if exc.status_code == 401:
+                    raise ProcessingError('Groq rechazó la clave o el acceso. Revisa GROQ_API_KEY en .env y los permisos de tu cuenta. No uses la clave de Gemini.') from None
+                if exc.status_code==404:
+                    raise ProcessingError('GROQ_MODEL no está disponible. Revisa los modelos habilitados en Groq Console.') from None
+                if exc.status_code in (400,413):
+                    raise ProcessingError('Groq rechazó el formato o tamaño del bloque. Revisa GROQ_MODEL y sus límites. HTTP '+str(exc.status_code)) from None
+                raise ProcessingError('Groq no está disponible. Reintenta más tarde. HTTP '+str(exc.status_code)) from None
+            except APIConnectionError:
+                raise ProcessingError('El motor no pudo conectarse a Groq. Revisa internet y reintenta; se conserva el avance.') from None
 
 
 def semantic_hits(segments, criterion, progress, folder=None, usage_update=None):
@@ -491,3 +495,4 @@ def process(folder, config, update):
         with zipfile.ZipFile(folder/'clips.zip','w',compression=zipfile.ZIP_STORED,allowZip64=True) as z:
             for c in clips: z.write(folder/c['file'],c['file'])
     update(status='complete',stage='complete',progress=100,message='Clips listos' if clips else 'No se encontraron coincidencias. Prueba otro criterio.',clips=clips)
+
