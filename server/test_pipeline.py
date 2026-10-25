@@ -29,7 +29,7 @@ class PipelineTests(unittest.TestCase):
             self.assertTrue(any(s['codec_name']=='aac' for s in data['streams']))
 
 
-    def test_export_normalizes_delayed_video_start(self):
+    def test_z_export_normalizes_delayed_video_start(self):
         # Regression: a capture can have audio at t=0 while its video stream starts
         # several seconds later. The exported clip must start both streams at t=0.
         with tempfile.TemporaryDirectory() as d:
