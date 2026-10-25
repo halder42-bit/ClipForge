@@ -20,7 +20,7 @@ class PipelineTests(unittest.TestCase):
     def test_real_mp4_export(self):
         with tempfile.TemporaryDirectory() as d:
             p=Path(d); source=p/'source.mp4'; target=p/'clip.mp4'
-            subprocess.run(['ffmpeg','-v','error','-f','lavfi','-i','testsrc=size=160x90:rate=24','-f','lavfi','-i','sine=frequency=440','-t','5','-c:v','libx264','-pix_fmt','yuv420p','-c:a','aac','-f','mpegts',str(source)],check=True)
+            subprocess.run(['ffmpeg','-v','error','-f','lavfi','-i','testsrc=size=160x90:rate=24','-f','lavfi','-i','sine=frequency=440','-t','5','-c:v','libx264','-pix_fmt','yuv420p','-c:a','aac' ,str(source)],check=True)
             self.assertAlmostEqual(probe(source),5,delta=.1)
             export_clip(source,target,1,3)
             self.assertAlmostEqual(probe(target),2,delta=.15)
@@ -39,7 +39,7 @@ class PipelineTests(unittest.TestCase):
                 '-f','lavfi','-i','sine=frequency=440:sample_rate=48000',
                 '-itsoffset','2','-f','lavfi','-i','testsrc=size=160x90:rate=24',
                 '-t','5','-map','1:v:0','-map','0:a:0',
-                '-c:v','libx264','-pix_fmt','yuv420p','-c:a','aac',str(source)
+                '-c:v','libx264','-pix_fmt','yuv420p','-c:a','aac','-f','mpegts',str(source)
             ], check=True)
             source_info = json.loads(subprocess.check_output([
                 'ffprobe','-v','error','-show_streams','-of','json',str(source)
