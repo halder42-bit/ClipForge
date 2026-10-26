@@ -53,13 +53,13 @@ async function run(code){return vm.runInContext(code,context);}
  get('trimLast30').onclick();get('trimApply').onclick();
  assert.equal(await run('trimRange.start'),5400);assert.equal(await run('trimRange.end'),7200);
 
- // Two-hour stream: choose last 30 minutes, persist the range, and cancel edits.
+ // Duration is detected from video metadata; choose the last 30 minutes and cancel edits.
  assert.equal(await run("parseTrimTime('01:30:00')"),5400);
  assert.equal(await run("parseTrimTime('30:00')"),1800);
  assert.ok(Number.isNaN(await run("parseTrimTime('01:99:00')")));
  assert.equal(await run("validTrim(5400,7200,7200)"),true);
  assert.equal(await run("validTrim(7200,5400,7200)"),false);
- await run("sourceDuration=7200;manualDurationValid=true;file={name:'Stream.mp4',size:100};trimPreviewAvailable=false;trimRange=null");
+ await run("sourceDuration=7200;file={name:'Stream.mp4',size:100};trimPreviewAvailable=true;trimRange=null");
  get('editRange').onclick();get('trimLast30').onclick();get('trimApply').onclick();
  assert.equal(await run('trimRange.start'),5400);assert.equal(await run('trimRange.end'),7200);
  assert.match(get('rangeSummary').textContent,/01:30:00 → 02:00:00/);
