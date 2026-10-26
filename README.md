@@ -11,8 +11,12 @@ Requisitos: Docker con Compose, disco para el archivo original más clips y ZIP,
 3. Para criterios con IA: configurar `AI_PROVIDER=gemini` y `GEMINI_API_KEY`. Ver ACTUALIZAR-WINDOWS.md para cuotas y actualización local. OpenAI sigue disponible si configuras explícitamente `AI_PROVIDER=openai` y su clave. Sin API funciona Palabras clave.
 4. Ejecutar `docker compose up --build -d` en la carpeta del proyecto.
 5. Abrir `http://localhost:8000`; en «Conexión del motor» usar esa dirección y el APP_TOKEN configurado.
-6. Subir un video, escribir criterio, configurar duraciones y analizar. Una vez subido el archivo se puede cerrar la página. Los trabajos continúan en el servidor; al volver, abrir «Mis streams».
+6. Seleccionar un video. La duración se detecta automáticamente. En «Editar» puedes reproducir y recorrer la línea de tiempo, arrastrar los extremos para marcar inicio y final, y guardar el tramo. Luego escribe el criterio, configura la duración de los clips y analiza. Una vez que el archivo esté subido, puedes cerrar la página; los trabajos continúan en el servidor. Al volver, abre «Mis streams».
 7. Descargar cada MP4 o el ZIP completo. «Eliminar» borra originales, transcripción y clips del trabajo.
+
+## Recortar antes de analizar
+
+La duración del stream no se introduce manualmente: se obtiene del archivo. Si el navegador puede reproducir el formato, el editor usa su vista previa local. Si no puede (por ejemplo, algunos archivos MPG), al abrir «Editar» se sube el original al motor, se detecta la duración con FFprobe y FFmpeg genera una vista previa MP4 ligera para poder reproducir, buscar y elegir el inicio/final. Al pulsar «Analizar», el motor reutiliza el original ya subido, evita una segunda subida y procesa únicamente el intervalo elegido. La conversión de vista previa puede tardar y necesita espacio temporal adicional; no consume tokens de Gemini.
 
 ## Conectar la interfaz publicada
 
