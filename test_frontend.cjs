@@ -86,7 +86,23 @@ async function run(code){return vm.runInContext(code,context);}
  await get('analyze').onclick();
  assert.equal(uploadedAgain,0);assert.equal(await run('active'),'preview-job');
  assert.equal(await run('previewUploadId'),null);
+ // Each handle changes only its own boundary and seeks the preview to that time.
+ await run("sourceDuration=7200;trimDraft={start:0,end:7200};trimPreviewAvailable=true;updateTrimControls()");
+ get('trimStartSlider').value='5400';get('trimStartSlider').oninput();
+ assert.equal(await run('trimDraft.start'),5400);assert.equal(await run('trimDraft.end'),7200);
+ assert.equal(get('trimStart').value,'01:30:00');assert.equal(get('trimVideo').currentTime,5400);
+ get('trimEndSlider').value='6900';get('trimEndSlider').oninput();
+ assert.equal(await run('trimDraft.start'),5400);assert.equal(await run('trimDraft.end'),6900);
+ assert.equal(get('trimVideo').currentTime,6900);
+ get('trimStartSlider').value='7000';get('trimStartSlider').oninput();
+ assert.equal(await run('trimDraft.start'),6899);
+ // Read-only duration styling must not paint the upper slider over the lower one.
+ const css=fs.readFileSync('dist/style.css','utf8');
+ assert.ok(!/#trimDialog\s+input:read-only/.test(css));
+ assert.ok(css.includes('#trimDialog input[type=text]:read-only'));
+ assert.ok(css.includes('#trimDialog .trim-timeline input[type=range]{background:transparent'));
  console.log('Frontend contract checks passed: thumbnails, deletion, range selection and API bounds');
 })().catch(e=>{console.error(e);process.exitCode=1;});
+
 
 
