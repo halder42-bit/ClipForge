@@ -31,7 +31,7 @@ class ServerRecoveryTests(unittest.TestCase):
                     try: health=api('/health'); break
                     except OSError:time.sleep(.03)
                 else:self.fail('Server did not start')
-                self.assertEqual(health['version'],'0.3.2'); self.assertFalse(health['semantic'])
+                self.assertEqual(health['version'],'0.4.0'); self.assertFalse(health['semantic'])
                 usage=api('/usage')
                 self.assertIn('gemini',usage['providers']); self.assertIn('groq',usage['providers'])
                 self.assertNotIn('GEMINI_API_KEY',json.dumps(usage)); self.assertNotIn('GROQ_API_KEY',json.dumps(usage))
@@ -103,6 +103,49 @@ class ServerRecoveryTests(unittest.TestCase):
                 self.assertEqual(api('/jobs/'+ident,'DELETE'),{'ok':True})
             finally:
                 proc.terminate(); proc.communicate(timeout=5)
+
+    def test_server_preview_detects_duration_and_serves_seekable_proxy(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            with socket.socket() as sock:
+                sock.bind(('127.0.0.1',0)); port=sock.getsockname()[1]
+            token='test-token-for-server-at-least-24'
+            env={**os.environ,'DATA_DIR':d,'PORT':str(port),'APP_TOKEN':token,'AI_PROVIDER':'gemini','GEMINI_API_KEY':''}
+            proc=subprocess.Popen([sys.executable,str(Path(__file__).with_name('app.py'))],env=env,stdout=subprocess.DEVNULL,stderr=subprocess.PIPE)
+            base=f'http://127.0.0.1:{port}'
+            def api(path,method='GET',body=None):
+                headers={'Authorization':'Bearer '+token}
+                if body is not None and not isinstance(body,bytes):
+                    headers['Content-Type']='application/json'; body=json.dumps(body).encode()
+                with urlopen(Request(base+path,data=body,headers=headers,method=method),timeout=20) as response:
+                    return json.load(response)
+            try:
+                for _ in range(100):
+                    try:api('/health');break
+                    except OSError:time.sleep(.03)
+                else:self.fail('Server did not start')
+                source=root/'synthetic.mp4'
+                subprocess.run(['ffmpeg','-v','error','-f','lavfi','-i','testsrc=size=160x90:rate=12',
+                    '-f','lavfi','-i','sine=frequency=440','-t','6','-c:v','libx264','-pix_fmt','yuv420p',
+                    '-c:a','aac','-y',str(source)],check=True)
+                session=api('/previews','POST',{'name':'synthetic.mpg'})
+                preview_id=session['id']
+                api('/previews/'+preview_id+'/source','PUT',source.read_bytes())
+                state=None
+                for _ in range(200):
+                    state=api('/previews/'+preview_id)
+                    if state['status'] in ('ready','failed'):break
+                    time.sleep(.05)
+                self.assertEqual(state['status'],'ready',state)
+                self.assertEqual(state['duration'],6)
+                self.assertIn('/previews/'+preview_id+'/files/preview.mp4',state['preview_url'])
+                request=Request(base+state['preview_url'],headers={'Range':'bytes=0-63'})
+                with urlopen(request,timeout=10) as response:
+                    self.assertEqual(response.status,206)
+                    self.assertEqual(len(response.read()),64)
+                self.assertEqual(api('/previews/'+preview_id,'DELETE'),{'ok':True})
+            finally:
+                proc.terminate();proc.communicate(timeout=5)
 
 if __name__=='__main__':unittest.main()
 
