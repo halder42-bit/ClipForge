@@ -80,6 +80,18 @@ async function run(code){return vm.runInContext(code,context);}
    return {ok:true,json:async()=>({id:'trim-job'})};
  };
  await get('analyze').onclick();assert.equal(await run('active'),'trim-job');
+ // Unsupported formats reuse the uploaded preview source instead of uploading the same multi-GB file twice.
+ let uploadedAgain=0;
+ await run("file={name:'Stream.mpg',size:100};previewUploadId='0123456789abcdef0123456789abcdef';previewReady=true;previewUsingServer=true;trimRange={start:5400,end:7200};upload=async()=>{uploadedAgain++};poll=async()=>{}");
+ context.fetch=async(url,options)=>{
+   const body=JSON.parse(options.body);
+   assert.equal(body.preview_id,'0123456789abcdef0123456789abcdef');
+   assert.equal(body.range_start,5400);assert.equal(body.range_end,7200);
+   return {ok:true,json:async()=>({id:'preview-job'})};
+ };
+ await get('analyze').onclick();
+ assert.equal(uploadedAgain,0);assert.equal(await run('active'),'preview-job');
+ assert.equal(await run('previewUploadId'),null);
  console.log('Frontend contract checks passed: thumbnails, deletion, range selection and API bounds');
 })().catch(e=>{console.error(e);process.exitCode=1;});
 
