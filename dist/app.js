@@ -35,7 +35,7 @@ function updateRangeSummary(){
   $('rangeSummary').textContent=trimRange?time(trimRange.start)+' → '+time(trimRange.end)+' · '+time(trimRange.end-trimRange.start)+' a procesar':'Stream completo'+(sourceDuration?' · '+time(sourceDuration):'');
 }
 function updateTrimControls(){
-  const duration=sourceDuration||0,valid=validTrim(trimDraft.start,trimDraft.end,duration);
+  const duration=sourceDuration||0,valid=trimPreviewAvailable&&validTrim(trimDraft.start,trimDraft.end,duration);
   for(const id of ['trimStartSlider','trimEndSlider']){$(id).max=duration||1;$(id).disabled=!duration;}
   $('trimStartSlider').value=trimDraft.start;$('trimEndSlider').value=trimDraft.end;
   $('trimStartSlider').setAttribute('aria-valuetext',time(trimDraft.start));
@@ -100,8 +100,10 @@ $('trimVideo').addEventListener('error',()=>{
   trimPreviewAvailable=false;
   $('trimPreviewNote').textContent=previewUsingServer
     ?'La vista previa convertida no pudo reproducirse en este navegador. Comprueba el motor y vuelve a abrir Editar.'
-    :'Este formato no se puede previsualizar directamente en el navegador. Pulsa Editar para preparar una vista previa compatible; la duración se detectará en el motor.';
+    :'Este formato no se puede previsualizar directamente en el navegador. ClipForge puede preparar una vista previa compatible al abrir Editar.';
   updateTrimControls();
+  if(!$('trimDialog').open||previewUsingServer)return;
+  prepareServerPreview();
 });
 function uploadPreviewSource(id,f){
   return new Promise((resolve,reject)=>{
