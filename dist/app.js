@@ -51,7 +51,7 @@ function updateTrimControls(){
 }
 function readTrimFields(){
   const start=parseTrimTime($('trimStart').value),end=parseTrimTime($('trimEnd').value);
-  if(!validTrim(start,end,sourceDuration)){
+  if(!manualDurationValid||!validTrim(start,end,sourceDuration)){
     $('trimError').textContent='Escribe tiempos válidos (HH:MM:SS). El tramo debe durar al menos 1 segundo y estar dentro del video.';
     $('trimApply').disabled=true;return false;
   }
