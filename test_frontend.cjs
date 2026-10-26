@@ -42,13 +42,24 @@ async function run(code){return vm.runInContext(code,context);}
  assert.equal(get('downloadAll').disabled,true);
  assert.equal(get('clipGrid').children[0].textContent,'Todos los clips fueron eliminados.');
 
+ // Manual duration must enable the editor immediately, even when the browser cannot preview an MPG.
+ await run("file={name:'un_viernes_chill.mpg',size:4};sourceDuration=null;manualDurationValid=false;trimRange=null;trimPreviewAvailable=false");
+ get('trimDuration').readOnly=false;
+ get('trimDuration').value='02:00:';get('trimDuration').oninput();
+ assert.equal(await run('sourceDuration'),null);assert.equal(get('trimApply').disabled,true);
+ get('trimDuration').value='02:00:00';get('trimDuration').oninput();
+ assert.equal(await run('sourceDuration'),7200);assert.equal(await run('manualDurationValid'),true);
+ assert.equal(get('trimApply').disabled,false);assert.equal(get('trimLast30').disabled,false);
+ get('trimLast30').onclick();get('trimApply').onclick();
+ assert.equal(await run('trimRange.start'),5400);assert.equal(await run('trimRange.end'),7200);
+
  // Two-hour stream: choose last 30 minutes, persist the range, and cancel edits.
  assert.equal(await run("parseTrimTime('01:30:00')"),5400);
  assert.equal(await run("parseTrimTime('30:00')"),1800);
  assert.ok(Number.isNaN(await run("parseTrimTime('01:99:00')")));
  assert.equal(await run("validTrim(5400,7200,7200)"),true);
  assert.equal(await run("validTrim(7200,5400,7200)"),false);
- await run("sourceDuration=7200;file={name:'Stream.mp4',size:100};trimPreviewAvailable=false;trimRange=null");
+ await run("sourceDuration=7200;manualDurationValid=true;file={name:'Stream.mp4',size:100};trimPreviewAvailable=false;trimRange=null");
  get('editRange').onclick();get('trimLast30').onclick();get('trimApply').onclick();
  assert.equal(await run('trimRange.start'),5400);assert.equal(await run('trimRange.end'),7200);
  assert.match(get('rangeSummary').textContent,/01:30:00 → 02:00:00/);
