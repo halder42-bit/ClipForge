@@ -1,7 +1,7 @@
 // Contract tests: execute the real UI script with an isolated DOM/API harness.
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 const nodes=new Map();
-function node(){return {children:[],isConnected:true,value:'',textContent:'',dataset:{},style:{},classList:{add(){},remove(){},toggle(){},contains(){return false;}},querySelector(){return node();},addEventListener(){},append(...items){this.children.push(...items);},replaceChildren(){this.children=[];},setAttribute(){},showModal(){this.open=true;},close(){this.open=false;},pause(){},load(){},removeAttribute(){}};}
+function node(){return {focus(){},setPointerCapture(id){this.pointer=id;},hasPointerCapture(id){return this.pointer===id;},releasePointerCapture(){this.pointer=null;},getBoundingClientRect(){return {left:100,width:600};},children:[],isConnected:true,value:'',textContent:'',dataset:{},style:{},classList:{add(){},remove(){},toggle(){},contains(){return false;}},querySelector(){return node();},addEventListener(){},append(...items){this.children.push(...items);},replaceChildren(){this.children=[];},setAttribute(){},showModal(){this.open=true;},close(){this.open=false;},pause(){},load(){},removeAttribute(){}};}
 const get=id=>{if(!nodes.has(id))nodes.set(id,node());return nodes.get(id);};
 const context={document:{getElementById:get,querySelector:()=>node(),querySelectorAll:()=>[],createElement:()=>node()},localStorage:{getItem(){return null;},setItem(){},removeItem(){}},sessionStorage:{getItem(){return null;},setItem(){}},location:{hostname:'clipforge-online.navypoppy512.chatgpt.site',origin:'https://clipforge-online.navypoppy512.chatgpt.site'},window:{addEventListener(){}},URL,AbortController,TypeError,console,setInterval(){},clearTimeout(){},setTimeout(fn,ms){context.lastDelay=ms;return 1;},fetch:async()=>{throw new TypeError('network');}};
 vm.createContext(context);vm.runInContext(fs.readFileSync('dist/app.js','utf8'),context);
@@ -42,15 +42,14 @@ async function run(code){return vm.runInContext(code,context);}
  assert.equal(get('downloadAll').disabled,true);
  assert.equal(get('clipGrid').children[0].textContent,'Todos los clips fueron eliminados.');
 
- // Duration is never user-entered; the field is read-only until metadata is detected.
+ // No manual duration or editable timestamp fields remain.
+ const html=fs.readFileSync('dist/index.html','utf8');
+ assert.ok(!/trimDuration|trimPlay|trimMarkStart|trimMarkEnd/.test(html));
+ assert.ok(html.includes('<output id="trimStart">'));
+ assert.ok(html.includes('class="trim-handle trim-handle-start"'));
  await run("sourceDuration=null;trimDraft={start:0,end:0};trimPreviewAvailable=false;updateTrimControls()");
- assert.equal(get('trimDuration').readOnly,true);
- assert.match(get('trimDuration').value,/Detectando automáticamente/);
-
- // Duration is detected from video metadata; choose the last 30 minutes and cancel edits.
- assert.equal(await run("parseTrimTime('01:30:00')"),5400);
- assert.equal(await run("parseTrimTime('30:00')"),1800);
- assert.ok(Number.isNaN(await run("parseTrimTime('01:99:00')")));
+ assert.equal(get('trimStartSlider').disabled,true);
+ assert.equal(get('trimApply').disabled,true);
  assert.equal(await run("validTrim(5400,7200,7200)"),true);
  assert.equal(await run("validTrim(7200,5400,7200)"),false);
  await run("sourceDuration=7200;file={name:'Stream.mp4',size:100};trimPreviewAvailable=true;trimRange=null");
@@ -59,8 +58,6 @@ async function run(code){return vm.runInContext(code,context);}
  assert.match(get('rangeSummary').textContent,/01:30:00 → 02:00:00/);
  get('editRange').onclick();get('trimFull').onclick();get('trimCancel').onclick();
  assert.equal(await run('trimRange.start'),5400);
- get('editRange').onclick();get('trimStart').value='02:01:00';get('trimEnd').value='02:00:00';
- get('trimApply').onclick();assert.equal(get('trimApply').disabled,true);assert.equal(await run('trimRange.start'),5400);
  get('editRange').onclick();get('trimFull').onclick();get('trimApply').onclick();
  assert.equal(await run('trimRange'),null);
  // A range must never be silently ignored by an older motor.
@@ -86,23 +83,44 @@ async function run(code){return vm.runInContext(code,context);}
  await get('analyze').onclick();
  assert.equal(uploadedAgain,0);assert.equal(await run('active'),'preview-job');
  assert.equal(await run('previewUploadId'),null);
- // Each handle changes only its own boundary and seeks the preview to that time.
+ // Simulate captured pointer drags using actual handler code on a 600px timeline.
  await run("sourceDuration=7200;trimDraft={start:0,end:7200};trimPreviewAvailable=true;updateTrimControls()");
- get('trimStartSlider').value='5400';get('trimStartSlider').oninput();
+ const start=get('trimStartSlider'),end=get('trimEndSlider');
+ const pointer=(x,id=1)=>({clientX:x,pointerId:id,button:0,preventDefault(){}});
+ start.onpointerdown(pointer(90));
+ start.onpointermove(pointer(540)); // 450px = 90 minutes; retain pointer's grab offset.
  assert.equal(await run('trimDraft.start'),5400);assert.equal(await run('trimDraft.end'),7200);
- assert.equal(get('trimStart').value,'01:30:00');assert.equal(get('trimVideo').currentTime,5400);
- get('trimEndSlider').value='6900';get('trimEndSlider').oninput();
- assert.equal(await run('trimDraft.start'),5400);assert.equal(await run('trimDraft.end'),6900);
+ assert.equal(get('trimStart').textContent,'01:30:00');
+ assert.equal(start.style.left,'75%');assert.equal(get('trimVideo').currentTime,5400);
+ start.onpointerup(pointer(540));assert.equal(start.pointer,null);
+ start.onpointermove(pointer(600));assert.equal(await run('trimDraft.start'),5400);
+ end.onpointerdown(pointer(710,2));end.onpointerup(pointer(685,2));
+ assert.equal(await run('trimDraft.end'),6900);assert.equal(await run('trimDraft.start'),5400);
  assert.equal(get('trimVideo').currentTime,6900);
- get('trimStartSlider').value='7000';get('trimStartSlider').oninput();
+ // Handles cannot cross, including drags past either side of the track.
+ start.onpointerdown(pointer(540));start.onpointerup(pointer(900));
  assert.equal(await run('trimDraft.start'),6899);
- // Read-only duration styling must not paint the upper slider over the lower one.
- const css=fs.readFileSync('dist/style.css','utf8');
- assert.ok(!/#trimDialog\s+input:read-only/.test(css));
- assert.ok(css.includes('#trimDialog input[type=text]:read-only'));
- assert.ok(css.includes('#trimDialog .trim-timeline input[type=range]{background:transparent'));
- console.log('Frontend contract checks passed: thumbnails, deletion, range selection and API bounds');
+ end.onpointerdown(pointer(685));end.onpointerup(pointer(-100));
+ assert.equal(await run('trimDraft.end'),6900);
+ start.onpointerdown(pointer(675));start.onpointerup(pointer(-100));
+ assert.equal(await run('trimDraft.start'),0);
+ end.onpointerdown(pointer(685));end.onpointerup(pointer(1000));
+ assert.equal(await run('trimDraft.end'),7200);
+ // Touch cancellation / lost capture stops further changes; keyboard is also supported.
+ start.onpointerdown(pointer(90));start.onpointercancel();start.onpointermove(pointer(500));
+ assert.equal(await run('trimDraft.start'),0);
+ start.onkeydown({key:'ArrowRight',shiftKey:true,preventDefault(){}});
+ assert.equal(await run('trimDraft.start'),10);
+ start.onpointerdown(pointer(90));start.onlostpointercapture();start.onpointermove(pointer(500));
+ assert.equal(await run('trimDraft.start'),10);
+ get('trimApply').onclick();assert.equal(await run('trimRange.start'),10);
+ get('editRange').onclick();start.onkeydown({key:'End',preventDefault(){}});get('trimCancel').onclick();
+ get('editRange').onclick();assert.equal(await run('trimDraft.start'),10);
+ // Selected bounds from the actual drag path reach the job API.
+ context.fetch=async(url,options)=>{
+   const body=JSON.parse(options.body);assert.equal(body.range_start,10);assert.equal(body.range_end,7200);
+   return {ok:true,json:async()=>({id:'drag-job'})};
+ };
+ await run("upload=async()=>{}");await get('analyze').onclick();assert.equal(await run('active'),'drag-job');
+ console.log('Frontend contract checks passed: deletion, marker drags, preview seeking, cancellation and API bounds');
 })().catch(e=>{console.error(e);process.exitCode=1;});
-
-
-

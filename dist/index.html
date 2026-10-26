@@ -1,4 +1,4 @@
-<!doctype html><html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#111512"><title>ClipForge · Stream Studio</title><link rel="stylesheet" href="style.css"></head><body>
+<!doctype html><html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#111512"><title>ClipForge · Stream Studio</title><link rel="stylesheet" href="style.css?v=trim-markers-2"></head><body>
 <aside class="sidebar"><a class="brand" href="#"><span class="mark">▰</span> clipforge<span class="dot">.</span></a><div class="workspace"><span class="avatar">CF</span><div>Mi estudio<small>WORKSPACE PERSONAL</small></div></div><div class="navlabel">ESTUDIO</div><button class="nav active" id="newNav"><span>⊞</span> Crear clips</button><button class="nav" id="historyNav"><span>◷</span> Mis streams <span id="jobCount" class="count">0</span></button><div class="sidebottom"><div class="miniicon">↗</div><strong>Horas de stream.<br>Minutos que importan.</strong><p>Tu contenido, listo para compartir.</p><button class="nav" id="settingsNav">⚙ <span>Conexión del motor</span></button><small>CLIPFORGE STUDIO / V0.3.2</small></div></aside>
 <main><header><div class="breadcrumb">Estudio <span>/</span> Crear clips</div><button id="connection" class="connection"><i></i><span>Motor sin conectar</span> ↗</button></header><section class="heading"><div><div class="eyebrow"><span></span> DE STREAM A HIGHLIGHTS</div><h1>Encuentra tu próximo<br><em>gran momento.</em></h1><p>Elige qué buscar. Convierte horas de conversación<br class="desktop"> en clips que vale la pena compartir.</p></div><div class="heroart" aria-hidden="true"><div class="orbit"></div><div class="film one"><span>STREAM</span><div class="wave">▂▅▃▆▇▃▅▂▆▃▇▅▃▂</div><small>03:42:18</small></div><div class="film two"><span>✦ CLIP ENCONTRADO</span><div class="play">▶</div><small>00:45 <b>MP4 ↗</b></small></div><div class="spark">✳</div></div></section>
 <div class="steps"><span class="current"><b>01</b> Tu stream</span><i></i><span><b>02</b> Tu criterio</span><i></i><span><b>03</b> Tus clips</span></div>
@@ -21,23 +21,23 @@
 <dialog id="preview"><form method="dialog"><button class="close" aria-label="Cerrar">×</button></form><h2 id="previewTitle"></h2><video id="previewVideo" controls playsinline></video></dialog><dialog id="trimDialog" aria-labelledby="trimTitle">
 <form method="dialog"><button class="close" aria-label="Cerrar editor de tramo">×</button></form>
 <div class="eyebrow">PREPARA TU STREAM</div><h2 id="trimTitle">Elige el tramo que quieres clipear</h2>
-<p>Se sube el archivo completo, pero solo se transcribe y analiza el tramo elegido. El original no se modifica.</p>
+<p>Arrastra los marcadores de inicio y final para elegir qué parte procesar.</p>
 <video id="trimVideo" controls playsinline preload="metadata"></video>
 <p id="trimPreviewNote" role="status">Cargando la vista previa…</p>
-<div class="trim-duration"><label for="trimDuration">Duración detectada automáticamente</label><input id="trimDuration" type="text" readonly value="Detectando automáticamente…" aria-describedby="trimDurationHint"><small id="trimDurationHint">Se obtiene del archivo original. Si el navegador no puede reproducir el formato, ClipForge preparará una vista previa compatible.</small></div>
 <div class="trim-timeline" id="trimTimeline">
 <div class="trim-track"><div id="trimSelected" class="trim-selected"></div><i id="trimCursor"></i></div>
-<input id="trimStartSlider" type="range" min="0" max="1" value="0" step="1" aria-label="Inicio del tramo">
-<input id="trimEndSlider" type="range" min="0" max="1" value="1" step="1" aria-label="Final del tramo">
+<button id="trimStartSlider" class="trim-handle trim-handle-start" type="button" role="slider" aria-label="Inicio del tramo" aria-orientation="horizontal" aria-valuemin="0" aria-valuemax="1" aria-valuenow="0"><span aria-hidden="true">❯</span></button>
+<button id="trimEndSlider" class="trim-handle trim-handle-end" type="button" role="slider" aria-label="Final del tramo" aria-orientation="horizontal" aria-valuemin="0" aria-valuemax="1" aria-valuenow="0"><span aria-hidden="true">❮</span></button>
 </div>
 <div class="trim-ruler"><span>00:00:00</span><span id="trimRulerEnd">—</span></div>
 <div class="trim-fields">
-<label for="trimStart">Inicio<input id="trimStart" type="text" value="00:00:00" placeholder="00:00:00"></label>
-<label for="trimEnd">Final<input id="trimEnd" type="text" placeholder="02:00:00"></label>
+<span>Inicio <output id="trimStart">00:00:00</output></span>
+<span>Final <output id="trimEnd">—</output></span>
 </div>
-<div class="trim-tools"><button id="trimMarkStart" class="secondary" type="button">Usar posición como inicio</button><button id="trimMarkEnd" class="secondary" type="button">Usar posición como final</button><button id="trimLast30" class="secondary" type="button">Últimos 30 minutos</button><button id="trimFull" class="secondary" type="button">Video completo</button></div>
-<div class="trim-selection-info"><strong id="trimLength">Selecciona un tramo</strong><button id="trimPlay" class="secondary" type="button">▶ Probar selección</button></div>
+<div class="trim-tools"><button id="trimLast30" class="secondary" type="button">Últimos 30 minutos</button><button id="trimFull" class="secondary" type="button">Video completo</button></div>
+<div class="trim-selection-info"><strong id="trimLength">Selecciona un tramo</strong></div>
 <p id="trimError" role="alert"></p>
 <div class="trim-footer"><button id="trimCancel" class="secondary" type="button">Cancelar</button><button id="trimApply" class="primary" type="button">Guardar selección →</button></div>
-</dialog><script src="app.js"></script></body></html>
+</dialog><script src="app.js?v=trim-markers-2"></script></body></html>
+
 

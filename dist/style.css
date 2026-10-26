@@ -26,30 +26,27 @@
 #trimDialog{width:min(780px,94vw)}#trimDialog h2{font-size:24px;padding-right:20px}
 #trimVideo{display:block;width:100%;max-height:32vh;min-height:100px;background:#111b16;border-radius:9px}
 #trimPreviewNote{margin:8px 0;color:#697b59;font-size:11px}
-.trim-duration{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:15px 0;font-size:11px}.trim-duration input{width:110px}
-.trim-duration small{flex-basis:100%;margin:0}
-#trimDialog input[type=text]{padding:10px;border:1px solid #d4ddca;border-radius:6px;font:500 13px monospace;color:#283d22;max-width:100%}
-#trimDialog input[type=text]:read-only{background:#f1f4ec;color:#78816f}
-.trim-timeline{height:48px;position:relative;margin-top:18px}
-.trim-track{position:absolute;top:9px;left:0;right:0;height:30px;border-radius:6px;background:repeating-linear-gradient(90deg,#c3cbbd 0 2px,#e6ebe0 2px 16px);overflow:hidden}
+.trim-timeline{height:54px;position:relative;margin:24px 32px 0;overflow:visible}
+.trim-track{position:absolute;top:7px;left:0;right:0;height:40px;border-radius:6px;background:repeating-linear-gradient(90deg,#c3cbbd 0 2px,#e6ebe0 2px 16px);overflow:hidden}
 .trim-selected{position:absolute;left:0;width:100%;height:100%;background:#c6f56bdd;border-top:2px solid #668f32;border-bottom:2px solid #668f32}
 #trimCursor{position:absolute;left:0;top:0;bottom:0;width:2px;background:#1c3b20;pointer-events:none}
-.trim-timeline input[type=range]{position:absolute;inset:0;width:100%;height:48px;margin:0;appearance:none;-webkit-appearance:none;background:transparent;pointer-events:none}
-.trim-timeline input::-webkit-slider-thumb{appearance:none;-webkit-appearance:none;pointer-events:auto;width:18px;height:44px;border:3px solid #e6ffb5;border-radius:5px;background:#385b27;cursor:ew-resize;box-shadow:0 1px 4px #0003}
-.trim-timeline input::-moz-range-thumb{pointer-events:auto;width:14px;height:38px;border:3px solid #e6ffb5;border-radius:5px;background:#385b27;cursor:ew-resize}
-.trim-timeline input:focus-visible{outline:none}.trim-timeline input:focus-visible::-webkit-slider-thumb{outline:3px solid #1b3a20;outline-offset:3px}
 .trim-ruler{display:flex;justify-content:space-between;font:11px monospace;color:#77866d}
 .trim-fields{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin:18px 0}
-.trim-fields label{display:flex;flex-direction:column;gap:6px;font-size:11px;color:#5f7054}
+.trim-fields span{display:flex;flex-direction:column;gap:6px;font-size:11px;color:#5f7054}
 .trim-tools{display:flex;flex-wrap:wrap;gap:8px}.trim-selection-info{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:15px 0;margin-top:12px;border-top:1px solid #e0e8d7}
 .trim-selection-info strong{font-size:12px;color:#48682e}.trim-footer{display:flex;justify-content:flex-end;gap:10px}
 #trimError{color:#a2392f;margin:0 0 12px}
 @media(max-width:560px){#trimDialog{padding:20px}#trimDialog h2{font-size:20px}.trim-tools button{flex:1 1 45%}.trim-selection-info{flex-wrap:wrap}.trim-footer button{flex:1}}
 
 
-/* Keep both overlaid range controls transparent: :read-only also matches ranges. */
-#trimDialog .trim-timeline input[type=range]{background:transparent;border:0;padding:0;box-shadow:none;touch-action:none}
-.trim-timeline input::-webkit-slider-runnable-track{background:transparent;border:0}
-.trim-timeline input::-moz-range-track{background:transparent;border:0}
-.trim-timeline input::-moz-range-progress{background:transparent}
-.trim-timeline input:focus-visible{z-index:2}
+
+
+.trim-handle{position:absolute;top:0;width:32px;height:54px;padding:0;border:2px solid #daf5b2;border-radius:8px;background:#315520;color:#fff;cursor:ew-resize;touch-action:none;user-select:none;z-index:3;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 5px #0003}
+.trim-handle-start{transform:translateX(-100%)}
+.trim-handle-end{transform:translateX(0)}
+.trim-handle:focus-visible{outline:3px solid #608b32;outline-offset:3px;z-index:4}
+.trim-handle:disabled{opacity:.45;cursor:wait}
+.trim-handle span{pointer-events:none;font-size:20px}
+.trim-fields output{font:600 16px monospace;color:#283d22}
+.trim-fields span:last-child{text-align:right}
+.trim-ruler{margin:0 32px}
