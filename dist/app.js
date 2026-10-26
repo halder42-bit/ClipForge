@@ -24,7 +24,7 @@ let sourceURL=null,sourceDuration=null,trimRange=null,trimDraft={start:0,end:0},
 let previewUploadId=null,previewPreparing=false,previewReady=false,previewUsingServer=false;
 function parseTrimTime(value){
   const parts=String(value).trim().split(':');
-  if(!parts.length||parts.length>3||parts.some(p=>!/^\\d+$/.test(p)))return NaN;
+  if(!parts.length||parts.length>3||parts.some(p=>!/^\d+$/.test(p)))return NaN;
   if(parts.slice(1).some(p=>Number(p)>=60))return NaN;
   return parts.reduce((total,p)=>total*60+Number(p),0);
 }
