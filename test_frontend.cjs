@@ -42,16 +42,10 @@ async function run(code){return vm.runInContext(code,context);}
  assert.equal(get('downloadAll').disabled,true);
  assert.equal(get('clipGrid').children[0].textContent,'Todos los clips fueron eliminados.');
 
- // Manual duration must enable the editor immediately, even when the browser cannot preview an MPG.
- await run("file={name:'un_viernes_chill.mpg',size:4};sourceDuration=null;manualDurationValid=false;trimRange=null;trimPreviewAvailable=false");
- get('trimDuration').readOnly=false;
- get('trimDuration').value='02:00:';get('trimDuration').oninput();
- assert.equal(await run('sourceDuration'),null);assert.equal(get('trimApply').disabled,true);
- get('trimDuration').value='02:00:00';get('trimDuration').oninput();
- assert.equal(await run('sourceDuration'),7200);assert.equal(await run('manualDurationValid'),true);
- assert.equal(get('trimApply').disabled,false);assert.equal(get('trimLast30').disabled,false);
- get('trimLast30').onclick();get('trimApply').onclick();
- assert.equal(await run('trimRange.start'),5400);assert.equal(await run('trimRange.end'),7200);
+ // Duration is never user-entered; the field is read-only until metadata is detected.
+ await run("sourceDuration=null;trimDraft={start:0,end:0};trimPreviewAvailable=false;updateTrimControls()");
+ assert.equal(get('trimDuration').readOnly,true);
+ assert.match(get('trimDuration').value,/Detectando automáticamente/);
 
  // Duration is detected from video metadata; choose the last 30 minutes and cancel edits.
  assert.equal(await run("parseTrimTime('01:30:00')"),5400);
