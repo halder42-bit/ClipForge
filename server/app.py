@@ -39,16 +39,18 @@ def prepare_preview(folder):
         streams=media.get('streams',[])
         if not any(s.get('codec_type')=='video' for s in streams):
             raise ValueError('El archivo no contiene una pista de video reconocible.')
-        durations=[]
-        try:
-            durations.append(float(media.get('format',{}).get('duration')))
+        duration_value=None
+        try:duration_value=float(media.get('format',{}).get('duration'))
         except (TypeError,ValueError):pass
-        for stream in streams:
-            try:durations.append(float(stream.get('duration')))
-            except (TypeError,ValueError):pass
-        durations=[d for d in durations if d>0]
-        if not durations:raise ValueError('FFprobe no pudo determinar la duración del video.')
-        duration=int(max(durations))
+        if not duration_value or duration_value<=0:
+            durations=[]
+            for stream in streams:
+                try:durations.append(float(stream.get('duration')))
+                except (TypeError,ValueError):pass
+            durations=[d for d in durations if d>0]
+            duration_value=max(durations) if durations else None
+        if not duration_value:raise ValueError('FFprobe no pudo determinar la duración del video.')
+        duration=int(duration_value)
         if not 1<=duration<=43200:raise ValueError('La duración del archivo debe ser de hasta 12 horas.')
         save_preview(folder,status='converting',duration=duration,message='Preparando una vista previa compatible para reproducir y buscar en la línea de tiempo…',progress=10)
         target=folder/'preview.part.mp4'
