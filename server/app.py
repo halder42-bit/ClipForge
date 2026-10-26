@@ -362,7 +362,6 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply({'ok':True})
         m=re.fullmatch(r'/jobs/([a-f0-9]{32})',path)
         if not m or not (ROOT/m[1]/'job.json').exists():return self.reply({'error':'No encontrado'},404)
-        import shutil
         with LOCK:
             folder=ROOT/m[1]; state=json.loads((folder/'job.json').read_text())
             if state['status'] in ('queued','running'):return self.reply({'error':'Espera a que finalice el procesamiento.'},409)
