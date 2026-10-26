@@ -79,6 +79,14 @@ for path in ROOT.glob('*/job.json'):
     if state['status'] in ('running','queued','uploading'):
         save(path.parent,status='failed',message='El servidor se reinició. Pulsa Reintentar si el video terminó de subir.')
 
+for meta in PREVIEW_ROOT.glob('*/preview.json'):
+    try:
+        state=json.loads(meta.read_text(encoding='utf8'))
+        if state.get('status') in ('uploading','probing','converting'):
+            save_preview(meta.parent,status='failed',message='El motor se reinició mientras preparaba la vista previa. Abre Editar para volver a intentarlo.',progress=0)
+    except (OSError,ValueError):
+        shutil.rmtree(meta.parent,ignore_errors=True)
+
 def work(folder,config):
     try:
         save(folder,status='running')
