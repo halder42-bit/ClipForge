@@ -20,10 +20,11 @@ async function connect(){const h=await api('/health');health=h;connected=true;$(
 function updateHint(){$('modeHint').textContent=mode==='keywords'?'Busca frases en la voz transcrita, sin API de pago. Contexto añade segundos antes y después de cada coincidencia.':health?.semantic?'IA disponible: '+(health.provider||'OpenAI')+(health.fallback?' · respaldo automático: '+health.fallback:'')+'. Analiza la transcripción; se aplican las cuotas del proveedor.':'Para usar Gemini, configura AI_PROVIDER=gemini y GEMINI_API_KEY en el .env del motor y reinícialo.';}
 function setMode(m){mode=m;$('semantic').classList.toggle('chosen',m==='semantic');$('keywords').classList.toggle('chosen',m==='keywords');$('criterionLabel').textContent=m==='semantic'?'¿Qué momentos quieres encontrar?':'Palabras o frases, separadas por comas';$('criterion').placeholder=m==='semantic'?'Ej.: Cuando cuenta una anécdota graciosa con un final inesperado…':'Ej.: Colombia, no lo puedo creer, torneo';updateHint();document.querySelector('.chips').classList.toggle('hidden',m!=='semantic');}
 $('semantic').onclick=()=>setMode('semantic');$('keywords').onclick=()=>setMode('keywords');document.querySelectorAll('[data-prompt]').forEach(b=>b.onclick=()=>{$('criterion').value=b.dataset.prompt;});
-let sourceURL=null,sourceDuration=null,trimRange=null,trimDraft={start:0,end:0},trimPreviewAvailable=false,previewSelection=false,manualDurationValid=false;
+let sourceURL=null,sourceDuration=null,trimRange=null,trimDraft={start:0,end:0},trimPreviewAvailable=false,previewSelection=false;
+let previewUploadId=null,previewPreparing=false,previewReady=false,previewUsingServer=false;
 function parseTrimTime(value){
   const parts=String(value).trim().split(':');
-  if(!parts.length||parts.length>3||parts.some(p=>!/^\d+$/.test(p)))return NaN;
+  if(!parts.length||parts.length>3||parts.some(p=>!/^\\d+$/.test(p)))return NaN;
   if(parts.slice(1).some(p=>Number(p)>=60))return NaN;
   return parts.reduce((total,p)=>total*60+Number(p),0);
 }
@@ -34,8 +35,8 @@ function updateRangeSummary(){
   $('rangeSummary').textContent=trimRange?time(trimRange.start)+' → '+time(trimRange.end)+' · '+time(trimRange.end-trimRange.start)+' a procesar':'Stream completo'+(sourceDuration?' · '+time(sourceDuration):'');
 }
 function updateTrimControls(){
-  const duration=sourceDuration||0,valid=manualDurationValid&&validTrim(trimDraft.start,trimDraft.end,duration);
-  for(const id of ['trimStartSlider','trimEndSlider']){$(id).max=duration||1;$(id).disabled=!duration||!manualDurationValid;}
+  const duration=sourceDuration||0,valid=validTrim(trimDraft.start,trimDraft.end,duration);
+  for(const id of ['trimStartSlider','trimEndSlider']){$(id).max=duration||1;$(id).disabled=!duration;}
   $('trimStartSlider').value=trimDraft.start;$('trimEndSlider').value=trimDraft.end;
   $('trimStartSlider').setAttribute('aria-valuetext',time(trimDraft.start));
   $('trimEndSlider').setAttribute('aria-valuetext',time(trimDraft.end));
@@ -43,16 +44,18 @@ function updateTrimControls(){
   $('trimSelected').style.left=(duration?trimDraft.start/duration*100:0)+'%';
   $('trimSelected').style.width=(duration?(trimDraft.end-trimDraft.start)/duration*100:100)+'%';
   $('trimRulerEnd').textContent=duration?time(duration):'—';
-  $('trimLength').textContent=valid?time(trimDraft.end-trimDraft.start)+' de '+time(duration)+' para analizar':'Indica la duración del stream';
+  $('trimDuration').value=duration?time(duration):'Detectando automáticamente…';
+  $('trimDuration').readOnly=true;
+  $('trimLength').textContent=valid?time(trimDraft.end-trimDraft.start)+' de '+time(duration)+' para analizar':duration?'Arrastra los extremos para elegir el fragmento':'La duración se detectará automáticamente del archivo';
   $('trimApply').disabled=!valid;
   $('trimPlay').disabled=!valid||!trimPreviewAvailable;
   $('trimMarkStart').disabled=!trimPreviewAvailable;$('trimMarkEnd').disabled=!trimPreviewAvailable;
-  $('trimLast30').disabled=!duration||!manualDurationValid;$('trimFull').disabled=!duration||!manualDurationValid;
+  $('trimLast30').disabled=!duration;$('trimFull').disabled=!duration;
 }
 function readTrimFields(){
   const start=parseTrimTime($('trimStart').value),end=parseTrimTime($('trimEnd').value);
-  if(!manualDurationValid||!validTrim(start,end,sourceDuration)){
-    $('trimError').textContent='Escribe tiempos válidos (HH:MM:SS). El tramo debe durar al menos 1 segundo y estar dentro del video.';
+  if(!validTrim(start,end,sourceDuration)){
+    $('trimError').textContent='Elige un inicio y un final válidos dentro de la duración real del video.';
     $('trimApply').disabled=true;return false;
   }
   trimDraft={start,end};$('trimError').textContent='';updateTrimControls();return true;
@@ -61,55 +64,100 @@ function seekTrim(position){
   previewSelection=false;
   if(trimPreviewAvailable){$('trimVideo').pause();$('trimVideo').currentTime=position;}
 }
+async function discardPreviewUpload(id){
+  if(!id||!connected)return;
+  try{await api('/previews/'+id,{method:'DELETE'});}catch(e){}
+}
 function choose(f){
-  if(!f||uploading)return;
-  file=f;trimRange=null;sourceDuration=null;manualDurationValid=false;trimPreviewAvailable=false;previewSelection=false;
-  const video=$('trimVideo');video.pause();video.removeAttribute('src');
+  if(!f||uploading||previewPreparing)return;
+  if(previewUploadId)discardPreviewUpload(previewUploadId);
+  previewUploadId=null;previewReady=false;previewUsingServer=false;
+  file=f;trimRange=null;sourceDuration=null;trimPreviewAvailable=false;previewSelection=false;
+  const video=$('trimVideo');video.pause();video.removeAttribute('src');video.load();
   if(sourceURL)URL.revokeObjectURL(sourceURL);
   sourceURL=URL.createObjectURL(f);video.src=sourceURL;video.load();
-  $('trimDuration').value='';$('trimDuration').readOnly=false;
-  $('trimPreviewNote').textContent='Cargando la vista previa. También puedes indicar la duración manualmente.';
+  $('trimDuration').value='Detectando automáticamente…';$('trimDuration').readOnly=true;
+  $('trimPreviewNote').textContent='Cargando la vista previa y detectando la duración del archivo…';
   $('fileTitle').textContent=f.name;$('fileDesc').textContent=(f.size/1024**3).toFixed(2)+' GB · Listo para subir';
-  $('rangeSelection').classList.remove('hidden');updateRangeSummary();
+  $('rangeSelection').classList.remove('hidden');updateRangeSummary();updateTrimControls();
 }
 $('trimVideo').addEventListener('loadedmetadata',()=>{
+  if(previewUsingServer){
+    trimPreviewAvailable=true;
+    $('trimPreviewNote').textContent='Vista previa lista. Arrastra los extremos o reproduce el stream para elegir el fragmento exacto.';
+    $('trimError').textContent='';updateTrimControls();return;
+  }
   const duration=Math.floor($('trimVideo').duration);
   if(!Number.isFinite(duration)||duration<1||duration>43200)return;
-  sourceDuration=duration;manualDurationValid=true;trimPreviewAvailable=true;
+  sourceDuration=duration;trimPreviewAvailable=true;
   if(trimRange&&!validTrim(trimRange.start,trimRange.end,duration))trimRange=null;
   trimDraft=trimRange?{...trimRange}:{start:0,end:duration};
   $('trimDuration').value=time(duration);$('trimDuration').readOnly=true;
-  $('trimPreviewNote').textContent='Arrastra los extremos de la línea de tiempo para conservar el tramo verde.';
+  $('trimPreviewNote').textContent='Duración detectada automáticamente. Arrastra los extremos de la línea de tiempo para conservar el tramo.';
   $('trimError').textContent='';updateTrimControls();updateRangeSummary();
 });
 $('trimVideo').addEventListener('error',()=>{
   trimPreviewAvailable=false;
-  $('trimPreviewNote').textContent='Este navegador no puede mostrar la vista previa. Puedes escribir la duración y seleccionar el tramo; el motor procesará el archivo.';
+  $('trimPreviewNote').textContent=previewUsingServer
+    ?'La vista previa convertida no pudo reproducirse en este navegador. Comprueba el motor y vuelve a abrir Editar.'
+    :'Este formato no se puede previsualizar directamente en el navegador. Pulsa Editar para preparar una vista previa compatible; la duración se detectará en el motor.';
   updateTrimControls();
 });
+function uploadPreviewSource(id,f){
+  return new Promise((resolve,reject)=>{
+    const xhr=new XMLHttpRequest();xhr.open('PUT',base+'/previews/'+id+'/source');
+    xhr.setRequestHeader('Authorization','Bearer '+token);
+    xhr.upload.onprogress=e=>{
+      if(e.lengthComputable)$('trimPreviewNote').textContent='Subiendo video para preparar la vista previa… '+Math.round(e.loaded/e.total*100)+'%';
+    };
+    xhr.onload=()=>{
+      let data={};try{data=JSON.parse(xhr.responseText);}catch(e){}
+      if(xhr.status>=200&&xhr.status<300)resolve(data);
+      else reject(Error(data.error||'No se pudo subir el video para preparar la vista previa.'));
+    };
+    xhr.onerror=()=>reject(Error('Se perdió la conexión durante la subida de la vista previa.'));
+    xhr.send(f);
+  });
+}
+async function prepareServerPreview(){
+  if(previewPreparing||previewReady||!file)return;
+  if(!connected){$('trimError').textContent='Conecta primero el motor de ClipForge para preparar la vista previa.';return;}
+  if(file.size>Number($('file').dataset.max||Infinity)){$('trimError').textContent='El archivo supera el límite de tu servidor.';return;}
+  previewPreparing=true;$('trimApply').disabled=true;$('trimPlay').disabled=true;
+  try{
+    const session=await api('/previews',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:file.name})});
+    previewUploadId=session.id;
+    $('trimPreviewNote').textContent='Subiendo el archivo al motor para detectar su duración real…';
+    await uploadPreviewSource(previewUploadId,file);
+    let state;
+    while(true){
+      state=await api('/previews/'+previewUploadId);
+      if(state.status==='ready')break;
+      if(state.status==='failed')throw Error(state.message||'No se pudo preparar la vista previa.');
+      $('trimPreviewNote').textContent=state.message||'Preparando la vista previa…';
+      await new Promise(resolve=>setTimeout(resolve,1500));
+    }
+    sourceDuration=Number(state.duration);
+    if(!Number.isFinite(sourceDuration)||sourceDuration<1||sourceDuration>43200)throw Error('El motor devolvió una duración inválida.');
+    previewReady=true;previewUsingServer=true;trimPreviewAvailable=false;
+    trimDraft=trimRange&&validTrim(trimRange.start,trimRange.end,sourceDuration)?{...trimRange}:{start:0,end:sourceDuration};
+    $('trimDuration').value=time(sourceDuration);$('trimDuration').readOnly=true;
+    const video=$('trimVideo');video.pause();video.removeAttribute('src');video.src=base+state.preview_url;video.load();
+    if(sourceURL){URL.revokeObjectURL(sourceURL);sourceURL=null;}
+    $('trimPreviewNote').textContent='Duración real detectada: '+time(sourceDuration)+'. Cargando vista previa compatible…';
+    $('trimError').textContent='';updateTrimControls();updateRangeSummary();
+  }catch(e){
+    $('trimError').textContent=e.message;
+    $('trimPreviewNote').textContent='No se pudo preparar la vista previa. Puedes volver a intentarlo.';
+    if(previewUploadId){const old=previewUploadId;previewUploadId=null;previewReady=false;discardPreviewUpload(old);}
+  }finally{previewPreparing=false;updateTrimControls();}
+}
 $('editRange').onclick=()=>{
   if(!file||uploading)return;
   trimDraft=trimRange?{...trimRange}:{start:0,end:sourceDuration||0};
-  $('trimError').textContent='';updateTrimControls();$('trimDialog').showModal();seekTrim(trimDraft.start);
+  $('trimError').textContent='';updateTrimControls();$('trimDialog').showModal();
+  if(!trimPreviewAvailable)prepareServerPreview();else seekTrim(trimDraft.start);
 };
-function syncManualDuration(){
-  if($('trimDuration').readOnly)return;
-  const duration=parseTrimTime($('trimDuration').value);
-  if(!Number.isFinite(duration)||duration<1||duration>43200){
-    manualDurationValid=false;sourceDuration=null;
-    $('trimError').textContent='';
-    updateTrimControls();
-    return;
-  }
-  const changed=!manualDurationValid||sourceDuration!==duration;
-  sourceDuration=duration;manualDurationValid=true;
-  if(changed)trimDraft=trimRange&&validTrim(trimRange.start,trimRange.end,duration)?{...trimRange}:{start:0,end:duration};
-  $('trimError').textContent='';
-  $('trimPreviewNote').textContent='Duración manual reconocida. Ajusta el inicio y el final; el motor verificará el tramo.';
-  updateTrimControls();
-}
-$('trimDuration').oninput=syncManualDuration;
-$('trimDuration').onchange=syncManualDuration;
 $('trimStartSlider').oninput=()=>{
   trimDraft.start=Math.min(Number($('trimStartSlider').value),trimDraft.end-1);
   $('trimError').textContent='';updateTrimControls();seekTrim(trimDraft.start);
@@ -131,6 +179,13 @@ $('trimPlay').onclick=async()=>{
 $('trimVideo').addEventListener('timeupdate',()=>{
   if(sourceDuration)$('trimCursor').style.left=Math.min(100,$('trimVideo').currentTime/sourceDuration*100)+'%';
   if(previewSelection&&$('trimVideo').currentTime>=trimDraft.end){$('trimVideo').pause();previewSelection=false;}
+});
+$('trimTimeline').querySelector('.trim-track').addEventListener('click',e=>{
+  if(!sourceDuration)return;
+  const rect=e.currentTarget.getBoundingClientRect();
+  if(!rect.width)return;
+  const position=Math.max(0,Math.min(sourceDuration,((e.clientX-rect.left)/rect.width)*sourceDuration));
+  seekTrim(position);
 });
 $('trimApply').onclick=()=>{
   if(!readTrimFields())return;
