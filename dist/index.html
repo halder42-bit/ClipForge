@@ -24,7 +24,7 @@
 <p>Se sube el archivo completo, pero solo se transcribe y analiza el tramo elegido. El original no se modifica.</p>
 <video id="trimVideo" controls playsinline preload="metadata"></video>
 <p id="trimPreviewNote" role="status">Cargando la vista previa…</p>
-<div class="trim-duration"><label for="trimDuration">Duración del stream</label><input id="trimDuration" type="text" placeholder="02:00:00" aria-describedby="trimDurationHint"><small id="trimDurationHint">Si la vista previa no es compatible, escribe la duración para usar la línea de tiempo. El motor verificará los tiempos.</small></div>
+<div class="trim-duration"><label for="trimDuration">Duración detectada automáticamente</label><input id="trimDuration" type="text" readonly value="Detectando automáticamente…" aria-describedby="trimDurationHint"><small id="trimDurationHint">Se obtiene del archivo original. Si el navegador no puede reproducir el formato, ClipForge preparará una vista previa compatible.</small></div>
 <div class="trim-timeline" id="trimTimeline">
 <div class="trim-track"><div id="trimSelected" class="trim-selected"></div><i id="trimCursor"></i></div>
 <input id="trimStartSlider" type="range" min="0" max="1" value="0" step="1" aria-label="Inicio del tramo">
