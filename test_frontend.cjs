@@ -1,7 +1,7 @@
 // Contract tests: execute the real UI script with an isolated DOM/API harness.
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 const nodes=new Map();
-function node(){return {children:[],isConnected:true,value:'',textContent:'',dataset:{},style:{},classList:{add(){},remove(){},toggle(){},contains(){return false;}},querySelector(){return node();},addEventListener(){},append(...items){this.children.push(...items);},replaceChildren(){this.children=[];},setAttribute(){},showModal(){},close(){}};}
+function node(){return {children:[],isConnected:true,value:'',textContent:'',dataset:{},style:{},classList:{add(){},remove(){},toggle(){},contains(){return false;}},querySelector(){return node();},addEventListener(){},append(...items){this.children.push(...items);},replaceChildren(){this.children=[];},setAttribute(){},showModal(){this.open=true;},close(){this.open=false;},pause(){},load(){},removeAttribute(){}};}
 const get=id=>{if(!nodes.has(id))nodes.set(id,node());return nodes.get(id);};
 const context={document:{getElementById:get,querySelector:()=>node(),querySelectorAll:()=>[],createElement:()=>node()},localStorage:{getItem(){return null;},setItem(){},removeItem(){}},sessionStorage:{getItem(){return null;},setItem(){}},location:{hostname:'clipforge-online.navypoppy512.chatgpt.site',origin:'https://clipforge-online.navypoppy512.chatgpt.site'},window:{addEventListener(){}},URL,AbortController,TypeError,console,setInterval(){},clearTimeout(){},setTimeout(fn,ms){context.lastDelay=ms;return 1;},fetch:async()=>{throw new TypeError('network');}};
 vm.createContext(context);vm.runInContext(fs.readFileSync('dist/app.js','utf8'),context);
@@ -41,6 +41,35 @@ async function run(code){return vm.runInContext(code,context);}
  assert.equal(calls,1);assert.equal(get('resultsTitle').textContent,'0 clips encontrados');
  assert.equal(get('downloadAll').disabled,true);
  assert.equal(get('clipGrid').children[0].textContent,'Todos los clips fueron eliminados.');
- console.log('Frontend contract checks passed, including thumbnails and confirmed deletion');
+
+ // Two-hour stream: choose last 30 minutes, persist the range, and cancel edits.
+ assert.equal(await run("parseTrimTime('01:30:00')"),5400);
+ assert.equal(await run("parseTrimTime('30:00')"),1800);
+ assert.ok(Number.isNaN(await run("parseTrimTime('01:99:00')")));
+ assert.equal(await run("validTrim(5400,7200,7200)"),true);
+ assert.equal(await run("validTrim(7200,5400,7200)"),false);
+ await run("sourceDuration=7200;file={name:'Stream.mp4',size:100};trimPreviewAvailable=false;trimRange=null");
+ get('editRange').onclick();get('trimLast30').onclick();get('trimApply').onclick();
+ assert.equal(await run('trimRange.start'),5400);assert.equal(await run('trimRange.end'),7200);
+ assert.match(get('rangeSummary').textContent,/01:30:00 → 02:00:00/);
+ get('editRange').onclick();get('trimFull').onclick();get('trimCancel').onclick();
+ assert.equal(await run('trimRange.start'),5400);
+ get('editRange').onclick();get('trimStart').value='02:01:00';get('trimEnd').value='02:00:00';
+ get('trimApply').onclick();assert.equal(get('trimApply').disabled,true);assert.equal(await run('trimRange.start'),5400);
+ get('editRange').onclick();get('trimFull').onclick();get('trimApply').onclick();
+ assert.equal(await run('trimRange'),null);
+ // A range must never be silently ignored by an older motor.
+ await run("trimRange={start:5400,end:7200};connected=true;health={semantic:true};mode='keywords'");
+ get('criterion').value='consejo';get('minimum').value='20';get('maximum').value='90';get('context').value='5';get('file').dataset.max='1000';
+ const before=calls;await get('analyze').onclick();assert.equal(calls,before);assert.match(get('notice').textContent,/Actualiza el motor/);
+ // Verify the selected bounds are sent to the API when supported.
+ await run("health.range_selection=true;upload=async()=>{};poll=async()=>{}");
+ context.fetch=async(url,options)=>{
+   const body=JSON.parse(options.body);assert.equal(body.range_start,5400);assert.equal(body.range_end,7200);
+   return {ok:true,json:async()=>({id:'trim-job'})};
+ };
+ await get('analyze').onclick();assert.equal(await run('active'),'trim-job');
+ console.log('Frontend contract checks passed: thumbnails, deletion, range selection and API bounds');
 })().catch(e=>{console.error(e);process.exitCode=1;});
+
 

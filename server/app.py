@@ -4,7 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse,parse_qs
-from pipeline import process, ai_provider, ai_ready, fallback_ready, error_message, safe_detail, usage_snapshot
+from pipeline import process, ai_provider, ai_ready, fallback_ready, error_message, safe_detail, usage_snapshot, processing_range
 
 ROOT=Path(os.environ.get('DATA_DIR','/data')); ROOT.mkdir(parents=True,exist_ok=True)
 TOKEN=os.environ.get('APP_TOKEN','')
@@ -87,7 +87,7 @@ class Handler(BaseHTTPRequestHandler):
             file=Path(__file__).parent.parent/'dist'/('index.html' if path=='/' else path[1:])
             body=file.read_bytes(); self.send_response(200); self.send_header('Content-Type',{'/':'text/html','/app.js':'text/javascript','/style.css':'text/css','/clipforge-source.zip':'application/zip'}[path]); self.send_header('Content-Length',str(len(body))); self.end_headers(); self.wfile.write(body); return
         if not self.authorized(): return
-        if path=='/health':return self.reply({'ok':True,'version':'0.3.2','semantic':ai_ready(),'provider':ai_provider(),'fallback':'groq' if fallback_ready() else None,'max_bytes':MAX_BYTES})
+        if path=='/health':return self.reply({'ok':True,'version':'0.3.2','range_selection':True,'semantic':ai_ready(),'provider':ai_provider(),'fallback':'groq' if fallback_ready() else None,'max_bytes':MAX_BYTES})
         if path=='/usage':return self.reply(usage_snapshot())
         if path=='/jobs':
             with LOCK: jobs=[json.loads(f.read_text()) for f in ROOT.glob('*/job.json')]
@@ -146,6 +146,7 @@ class Handler(BaseHTTPRequestHandler):
             if c['mode'] not in ('keywords','semantic') or not 1<=len(c['criterion'])<=2000:raise ValueError('Criterio inválido.')
             for key in ('minimum','maximum','context'):c[key]=float(c[key])
             if not (5<=c['minimum']<=c['maximum']<=300 and 0<=c['context']<=30):raise ValueError('Duraciones inválidas.')
+            c['range_start'],c['range_end']=processing_range(c)
             if c.get('language') not in ('es','en','',None):raise ValueError('Idioma inválido.')
             if c['mode']=='semantic' and not ai_ready():raise ValueError('Configura AI_PROVIDER=gemini y GEMINI_API_KEY en .env y reinicia el motor para usar criterios con IA.')
             # One active upload/analysis to protect the private server from disk exhaustion.
@@ -222,4 +223,5 @@ class Handler(BaseHTTPRequestHandler):
         self.reply({'ok':True})
 
 if __name__=='__main__':ThreadingHTTPServer(('0.0.0.0',int(os.environ.get('PORT','8000'))),Handler).serve_forever()
+
 

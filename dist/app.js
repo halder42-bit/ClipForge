@@ -20,7 +20,114 @@ async function connect(){const h=await api('/health');health=h;connected=true;$(
 function updateHint(){$('modeHint').textContent=mode==='keywords'?'Busca frases en la voz transcrita, sin API de pago. Contexto añade segundos antes y después de cada coincidencia.':health?.semantic?'IA disponible: '+(health.provider||'OpenAI')+(health.fallback?' · respaldo automático: '+health.fallback:'')+'. Analiza la transcripción; se aplican las cuotas del proveedor.':'Para usar Gemini, configura AI_PROVIDER=gemini y GEMINI_API_KEY en el .env del motor y reinícialo.';}
 function setMode(m){mode=m;$('semantic').classList.toggle('chosen',m==='semantic');$('keywords').classList.toggle('chosen',m==='keywords');$('criterionLabel').textContent=m==='semantic'?'¿Qué momentos quieres encontrar?':'Palabras o frases, separadas por comas';$('criterion').placeholder=m==='semantic'?'Ej.: Cuando cuenta una anécdota graciosa con un final inesperado…':'Ej.: Colombia, no lo puedo creer, torneo';updateHint();document.querySelector('.chips').classList.toggle('hidden',m!=='semantic');}
 $('semantic').onclick=()=>setMode('semantic');$('keywords').onclick=()=>setMode('keywords');document.querySelectorAll('[data-prompt]').forEach(b=>b.onclick=()=>{$('criterion').value=b.dataset.prompt;});
-function choose(f){if(!f)return;file=f;$('fileTitle').textContent=f.name;$('fileDesc').textContent=(f.size/1024**3).toFixed(2)+' GB · Listo para subir';}
+let sourceURL=null,sourceDuration=null,trimRange=null,trimDraft={start:0,end:0},trimPreviewAvailable=false,previewSelection=false;
+function parseTrimTime(value){
+  const parts=String(value).trim().split(':');
+  if(!parts.length||parts.length>3||parts.some(p=>!/^\d+$/.test(p)))return NaN;
+  if(parts.slice(1).some(p=>Number(p)>=60))return NaN;
+  return parts.reduce((total,p)=>total*60+Number(p),0);
+}
+function validTrim(start,end,duration){
+  return Number.isFinite(duration)&&duration>=1&&duration<=43200&&Number.isFinite(start)&&Number.isFinite(end)&&start>=0&&end<=duration&&end-start>=1;
+}
+function updateRangeSummary(){
+  $('rangeSummary').textContent=trimRange?time(trimRange.start)+' → '+time(trimRange.end)+' · '+time(trimRange.end-trimRange.start)+' a procesar':'Stream completo'+(sourceDuration?' · '+time(sourceDuration):'');
+}
+function updateTrimControls(){
+  const duration=sourceDuration||0,valid=validTrim(trimDraft.start,trimDraft.end,duration);
+  for(const id of ['trimStartSlider','trimEndSlider']){$(id).max=duration||1;$(id).disabled=!duration;}
+  $('trimStartSlider').value=trimDraft.start;$('trimEndSlider').value=trimDraft.end;
+  $('trimStartSlider').setAttribute('aria-valuetext',time(trimDraft.start));
+  $('trimEndSlider').setAttribute('aria-valuetext',time(trimDraft.end));
+  $('trimStart').value=time(trimDraft.start);$('trimEnd').value=duration?time(trimDraft.end):'';
+  $('trimSelected').style.left=(duration?trimDraft.start/duration*100:0)+'%';
+  $('trimSelected').style.width=(duration?(trimDraft.end-trimDraft.start)/duration*100:100)+'%';
+  $('trimRulerEnd').textContent=duration?time(duration):'—';
+  $('trimLength').textContent=valid?time(trimDraft.end-trimDraft.start)+' de '+time(duration)+' para analizar':'Indica la duración del stream';
+  $('trimApply').disabled=!valid;
+  $('trimPlay').disabled=!valid||!trimPreviewAvailable;
+  $('trimMarkStart').disabled=!trimPreviewAvailable;$('trimMarkEnd').disabled=!trimPreviewAvailable;
+  $('trimLast30').disabled=!duration;$('trimFull').disabled=!duration;
+}
+function readTrimFields(){
+  const start=parseTrimTime($('trimStart').value),end=parseTrimTime($('trimEnd').value);
+  if(!validTrim(start,end,sourceDuration)){
+    $('trimError').textContent='Escribe tiempos válidos (HH:MM:SS). El tramo debe durar al menos 1 segundo y estar dentro del video.';
+    $('trimApply').disabled=true;return false;
+  }
+  trimDraft={start,end};$('trimError').textContent='';updateTrimControls();return true;
+}
+function seekTrim(position){
+  previewSelection=false;
+  if(trimPreviewAvailable){$('trimVideo').pause();$('trimVideo').currentTime=position;}
+}
+function choose(f){
+  if(!f||uploading)return;
+  file=f;trimRange=null;sourceDuration=null;trimPreviewAvailable=false;previewSelection=false;
+  const video=$('trimVideo');video.pause();video.removeAttribute('src');
+  if(sourceURL)URL.revokeObjectURL(sourceURL);
+  sourceURL=URL.createObjectURL(f);video.src=sourceURL;video.load();
+  $('trimDuration').value='';$('trimDuration').readOnly=false;
+  $('trimPreviewNote').textContent='Cargando la vista previa. También puedes indicar la duración manualmente.';
+  $('fileTitle').textContent=f.name;$('fileDesc').textContent=(f.size/1024**3).toFixed(2)+' GB · Listo para subir';
+  $('rangeSelection').classList.remove('hidden');updateRangeSummary();
+}
+$('trimVideo').addEventListener('loadedmetadata',()=>{
+  const duration=Math.floor($('trimVideo').duration);
+  if(!Number.isFinite(duration)||duration<1||duration>43200)return;
+  sourceDuration=duration;trimPreviewAvailable=true;
+  if(trimRange&&!validTrim(trimRange.start,trimRange.end,duration))trimRange=null;
+  trimDraft=trimRange?{...trimRange}:{start:0,end:duration};
+  $('trimDuration').value=time(duration);$('trimDuration').readOnly=true;
+  $('trimPreviewNote').textContent='Arrastra los extremos de la línea de tiempo para conservar el tramo verde.';
+  $('trimError').textContent='';updateTrimControls();updateRangeSummary();
+});
+$('trimVideo').addEventListener('error',()=>{
+  trimPreviewAvailable=false;
+  $('trimPreviewNote').textContent='Este navegador no puede mostrar la vista previa. Puedes escribir la duración y seleccionar el tramo; el motor procesará el archivo.';
+  updateTrimControls();
+});
+$('editRange').onclick=()=>{
+  if(!file||uploading)return;
+  trimDraft=trimRange?{...trimRange}:{start:0,end:sourceDuration||0};
+  $('trimError').textContent='';updateTrimControls();$('trimDialog').showModal();seekTrim(trimDraft.start);
+};
+$('trimDuration').onchange=()=>{
+  if($('trimDuration').readOnly)return;
+  const duration=parseTrimTime($('trimDuration').value);
+  if(!Number.isFinite(duration)||duration<1||duration>43200){$('trimError').textContent='Indica una duración de entre 1 segundo y 12 horas (HH:MM:SS).';$('trimApply').disabled=true;return;}
+  sourceDuration=duration;trimDraft={start:0,end:duration};$('trimError').textContent='';updateTrimControls();
+};
+$('trimStartSlider').oninput=()=>{
+  trimDraft.start=Math.min(Number($('trimStartSlider').value),trimDraft.end-1);
+  $('trimError').textContent='';updateTrimControls();seekTrim(trimDraft.start);
+};
+$('trimEndSlider').oninput=()=>{
+  trimDraft.end=Math.max(Number($('trimEndSlider').value),trimDraft.start+1);
+  $('trimError').textContent='';updateTrimControls();seekTrim(trimDraft.end);
+};
+['trimStart','trimEnd'].forEach(id=>$(id).onchange=()=>{if(readTrimFields())seekTrim(id==='trimStart'?trimDraft.start:trimDraft.end);});
+$('trimMarkStart').onclick=()=>{trimDraft.start=Math.max(0,Math.min(Math.floor($('trimVideo').currentTime),trimDraft.end-1));updateTrimControls();seekTrim(trimDraft.start);};
+$('trimMarkEnd').onclick=()=>{trimDraft.end=Math.min(sourceDuration,Math.max(Math.floor($('trimVideo').currentTime),trimDraft.start+1));updateTrimControls();seekTrim(trimDraft.end);};
+$('trimLast30').onclick=()=>{trimDraft={start:Math.max(0,sourceDuration-1800),end:sourceDuration};$('trimError').textContent='';updateTrimControls();seekTrim(trimDraft.start);};
+$('trimFull').onclick=()=>{trimDraft={start:0,end:sourceDuration};$('trimError').textContent='';updateTrimControls();seekTrim(0);};
+$('trimPlay').onclick=async()=>{
+  if(!readTrimFields()||!trimPreviewAvailable)return;
+  $('trimVideo').currentTime=trimDraft.start;previewSelection=true;
+  try{await $('trimVideo').play();}catch(e){previewSelection=false;$('trimError').textContent='No se pudo reproducir la vista previa. La selección se puede guardar igualmente.';}
+};
+$('trimVideo').addEventListener('timeupdate',()=>{
+  if(sourceDuration)$('trimCursor').style.left=Math.min(100,$('trimVideo').currentTime/sourceDuration*100)+'%';
+  if(previewSelection&&$('trimVideo').currentTime>=trimDraft.end){$('trimVideo').pause();previewSelection=false;}
+});
+$('trimApply').onclick=()=>{
+  if(!readTrimFields())return;
+  trimRange=trimDraft.start===0&&trimDraft.end===sourceDuration?null:{...trimDraft};
+  updateRangeSummary();$('trimDialog').close();
+};
+$('trimCancel').onclick=()=>$('trimDialog').close();
+$('trimDialog').addEventListener('close',()=>{$('trimVideo').pause();previewSelection=false;});
+
 $('file').onchange=e=>choose(e.target.files[0]);$('drop').onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();$('file').click();}};
 ['dragenter','dragover'].forEach(ev=>$('drop').addEventListener(ev,e=>{e.preventDefault();$('drop').classList.add('drag');}));['dragleave','drop'].forEach(ev=>$('drop').addEventListener(ev,e=>{e.preventDefault();$('drop').classList.remove('drag');if(ev==='drop')choose(e.dataTransfer.files[0]);}));
 function view(v){$('history').classList.toggle('hidden',v!=='history');$('editor').classList.toggle('hidden',v==='history');document.querySelector('.actionbar').classList.toggle('hidden',v==='history');$('newNav').classList.toggle('active',v!=='history');$('historyNav').classList.toggle('active',v==='history');if(v==='history'){$('results').classList.add('hidden');$('processing').classList.add('hidden');}else if(active)poll();}
@@ -60,7 +167,7 @@ async function refreshUsage(currentJobUsage){
 }
 $('usageRefresh').onclick=()=>refreshUsage();
 function upload(id,f){return new Promise((resolve,reject)=>{const xhr=new XMLHttpRequest();xhr.open('PUT',base+'/jobs/'+id+'/source');xhr.setRequestHeader('Authorization','Bearer '+token);xhr.upload.onprogress=e=>{if(e.lengthComputable)progress(Math.round(e.loaded/e.total*100),'Subiendo archivo al motor…');};xhr.onload=()=>{if(xhr.status>=200&&xhr.status<300)resolve();else{try{reject(Error(JSON.parse(xhr.responseText).error));}catch{reject(Error('No se pudo subir el video.'));}}};xhr.onerror=()=>reject(Error('Se perdió la conexión durante la subida.'));xhr.send(f);});}
-$('analyze').onclick=async()=>{message('');$('failureActions').classList.add('hidden');if(!connected){openSettings();return;}if(mode==='semantic'&&!health?.semantic){message('Configura Gemini en el motor o selecciona Palabras clave para continuar sin API.');return;}if(!file){message('Primero selecciona la grabación de tu stream.');return;}const minimum=Number($('minimum').value),maximum=Number($('maximum').value),context=Number($('context').value),criterion=$('criterion').value.trim();if(!criterion){message('Escribe el criterio o las palabras que quieres encontrar.');return;}if(minimum<5||minimum>maximum||maximum>300||context<0||context>30){message('Elige duraciones entre 5 y 300 segundos; la máxima debe ser mayor o igual a la mínima. Contexto: 0 a 30 segundos.');return;}if(file.size>Number($('file').dataset.max)){message('El archivo supera el límite de tu servidor.');return;}let created=null;try{$('analyze').disabled=true;uploading=true;clearTimeout(timer);const j=await api('/jobs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:file.name,mode,criterion,minimum,maximum,context,language:$('language').value})});created=j.id;active=j.id;jobUsage=null;renderUsage();localStorage.setItem('clipforge-job',active);$('results').classList.add('hidden');$('progressTitle').textContent='Subiendo tu stream';await upload(j.id,file);uploading=false;$('progressTitle').textContent='Procesando tu stream';await poll();}catch(e){message(e.message);if(created){message(e.message+' El trabajo se conserva en Mis streams para comprobar la subida.');}$('analyze').disabled=false;}finally{uploading=false;}};
+$('analyze').onclick=async()=>{message('');$('failureActions').classList.add('hidden');if(!connected){openSettings();return;}if(mode==='semantic'&&!health?.semantic){message('Configura Gemini en el motor o selecciona Palabras clave para continuar sin API.');return;}if(!file){message('Primero selecciona la grabación de tu stream.');return;}const minimum=Number($('minimum').value),maximum=Number($('maximum').value),context=Number($('context').value),criterion=$('criterion').value.trim();if(!criterion){message('Escribe el criterio o las palabras que quieres encontrar.');return;}if(minimum<5||minimum>maximum||maximum>300||context<0||context>30){message('Elige duraciones entre 5 y 300 segundos; la máxima debe ser mayor o igual a la mínima. Contexto: 0 a 30 segundos.');return;}if(file.size>Number($('file').dataset.max)){message('El archivo supera el límite de tu servidor.');return;}if(trimRange&&!health?.range_selection){message('Actualiza el motor con git pull para procesar solo el tramo elegido.');return;}const sourceFile=file,selectedRange=trimRange?{range_start:trimRange.start,range_end:trimRange.end}:{};let created=null;try{$('analyze').disabled=true;uploading=true;clearTimeout(timer);const j=await api('/jobs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:sourceFile.name,mode,criterion,minimum,maximum,context,language:$('language').value,...selectedRange})});created=j.id;active=j.id;jobUsage=null;renderUsage();localStorage.setItem('clipforge-job',active);$('results').classList.add('hidden');$('progressTitle').textContent='Subiendo tu stream';await upload(j.id,sourceFile);uploading=false;$('progressTitle').textContent='Procesando tu stream';await poll();}catch(e){message(e.message);if(created){message(e.message+' El trabajo se conserva en Mis streams para comprobar la subida.');}$('analyze').disabled=false;}finally{uploading=false;}};
 async function poll(){if(!active||!connected||uploading)return;clearTimeout(timer);try{const j=await api('/jobs/'+active);await refreshUsage(j.ai_usage);if(j.status==='complete'){$('processing').classList.add('hidden');$('analyze').disabled=false;$('failureActions').classList.add('hidden');message('');renderClips(j);await history();}else if(j.status==='failed'){$('analyze').disabled=false;$('processing').classList.add('hidden');message(j.message);$('failureActions').classList.remove('hidden');$('retry').disabled=health?.version!=='0.3.2';$('errorDetail').textContent='Trabajo: '+j.id+'\nEtapa: '+(j.stage||'Sin detalle en este motor antiguo')+'\n'+(j.error_detail||'En PowerShell, desde la carpeta original, ejecuta: docker compose logs --tail=100 clipforge');await history();}else{$('analyze').disabled=true;if(!$('editor').classList.contains('hidden')){progress(j.progress,j.message);$('progressTitle').textContent='Procesando tu stream';}timer=setTimeout(poll,3000);}}catch(e){message('No se pudo consultar el avance: '+e.message);if(e.status===404){active=null;localStorage.removeItem('clipforge-job');$('analyze').disabled=false;}else if(e.status===401){connected=false;openSettings();}else{timer=setTimeout(poll,5000);}}}
 $('retry').onclick=async()=>{try{$('retry').disabled=true;await api('/jobs/'+active+'/retry',{method:'POST'});$('failureActions').classList.add('hidden');message('');await poll();}catch(e){message(e.message);}finally{$('retry').disabled=false;}};
 function el(tag,cls,text){const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n;}
@@ -87,7 +194,7 @@ function drainThumbnails(){
 function renderClips(j){
   if($('history').classList.contains('hidden'))$('results').classList.remove('hidden');
   $('resultsTitle').textContent=j.clips.length+' clips encontrados';
-  $('resultsSubtitle').textContent=j.name;
+  $('resultsSubtitle').textContent=j.name+(j.processing_range?' · Tramo '+time(j.processing_range.start)+' → '+time(j.processing_range.end)+' del original':'');
   $('clipGrid').replaceChildren();
   $('downloadAll').disabled=!j.clips.length;
   $('downloadAll').onclick=()=>download(j.id,'clips.zip');
@@ -145,7 +252,8 @@ function renderClips(j){
 }
 
 $('preview').addEventListener('close',()=>{$('previewVideo').pause();$('previewVideo').removeAttribute('src');$('previewVideo').load();});
-async function history(){try{const jobs=await api('/jobs');$('jobCount').textContent=jobs.length;$('historyList').replaceChildren();if(!jobs.length)$('historyList').append(el('div','empty','Todavía no has analizado ningún stream. Crea tu primer proyecto.'));for(const j of jobs){const r=el('div','historyrow'),info=el('div');info.append(el('strong','',j.name),el('small','',new Date(j.created*1000).toLocaleString('es-CO')+' · '+({complete:'Listo · '+j.clips.length+' clips',failed:'Error',running:'Analizando',queued:'En cola',uploading:'Pendiente de subida'}[j.status]||j.status)));const open=el('button','secondary','Abrir');open.onclick=()=>{active=j.id;localStorage.setItem('clipforge-job',active);view('new');};r.append(info,open);if(['complete','failed','uploading'].includes(j.status)){const del=el('button','secondary','Eliminar');del.onclick=async()=>{if(!confirm('¿Eliminar este stream y sus clips del servidor?'))return;try{await api('/jobs/'+j.id,{method:'DELETE'});if(active===j.id){active=null;clearTimeout(timer);localStorage.removeItem('clipforge-job');jobUsage=null;renderUsage();$('results').classList.add('hidden');$('processing').classList.add('hidden');$('analyze').disabled=false;}await history();}catch(e){message(e.message);}};r.append(del);}$('historyList').append(r);}}catch(e){message(e.message);}}
+async function history(){try{const jobs=await api('/jobs');$('jobCount').textContent=jobs.length;$('historyList').replaceChildren();if(!jobs.length)$('historyList').append(el('div','empty','Todavía no has analizado ningún stream. Crea tu primer proyecto.'));for(const j of jobs){const r=el('div','historyrow'),info=el('div');info.append(el('strong','',j.name),el('small','',new Date(j.created*1000).toLocaleString('es-CO')+(j.config?.range_end?' · Tramo '+time(j.config.range_start||0)+' → '+time(j.config.range_end):'')+' · '+({complete:'Listo · '+j.clips.length+' clips',failed:'Error',running:'Analizando',queued:'En cola',uploading:'Pendiente de subida'}[j.status]||j.status)));const open=el('button','secondary','Abrir');open.onclick=()=>{active=j.id;localStorage.setItem('clipforge-job',active);view('new');};r.append(info,open);if(['complete','failed','uploading'].includes(j.status)){const del=el('button','secondary','Eliminar');del.onclick=async()=>{if(!confirm('¿Eliminar este stream y sus clips del servidor?'))return;try{await api('/jobs/'+j.id,{method:'DELETE'});if(active===j.id){active=null;clearTimeout(timer);localStorage.removeItem('clipforge-job');jobUsage=null;renderUsage();$('results').classList.add('hidden');$('processing').classList.add('hidden');$('analyze').disabled=false;}await history();}catch(e){message(e.message);}};r.append(del);}$('historyList').append(r);}}catch(e){message(e.message);}}
 window.addEventListener('beforeunload',e=>{if(uploading){e.preventDefault();e.returnValue='';}});
 if(base&&token)connect().catch(()=>message('Vuelve a conectar el motor para continuar.'));
+
 

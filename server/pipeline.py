@@ -461,11 +461,45 @@ def export_clip(source, target, start, end):
          '-c:a','aac','-b:a','160k','-movflags','+faststart',str(target)])
 
 
+def processing_range(config, duration=None):
+    """Validate before upload and again against the actual media duration."""
+    try:
+        start=float(config.get('range_start',0))
+        end=None if config.get('range_end') is None else float(config['range_end'])
+    except (TypeError,ValueError,OverflowError):
+        raise ValueError('El inicio y el final del tramo deben ser tiempos válidos.') from None
+    if not math.isfinite(start) or not 0<=start<43200:
+        raise ValueError('El inicio del tramo debe estar entre 0 y 12 horas.')
+    if end is not None and (not math.isfinite(end) or not start+1<=end<=43200):
+        raise ValueError('El final debe ser posterior al inicio por al menos 1 segundo y no superar 12 horas.')
+    if duration is not None:
+        if end is None:end=duration
+        if start>=duration or end>duration+0.1:
+            raise ValueError('El tramo elegido está fuera de la duración real del video. Crea un trabajo con tiempos válidos.')
+        end=min(end,duration)
+        if end-start<1:
+            raise ValueError('Selecciona al menos 1 segundo del video.')
+    return start,end
+
+
+def range_intervals(hits, start, end, minimum, maximum, context):
+    # Expand context/minimum locally so exports never cross the selected bounds.
+    local=[{**h,'start':float(h['start'])-start,'end':float(h['end'])-start} for h in hits]
+    return [{**c,'start':round(c['start']+start,3),'end':round(c['end']+start,3)}
+            for c in intervals(local,end-start,minimum,maximum,context)]
+
+
 def process(folder, config, update):
     source=folder/'source.video'
     update(stage='probe', message='Comprobando video y audio')
     duration=probe(source)
-    transcript=folder/'transcript.json'
+    range_start,range_end=processing_range(config,duration)
+    selected_duration=range_end-range_start
+    update(duration=duration,processing_range={'start':range_start,'end':range_end})
+    # Isolate partial-range checkpoints from full-video and other-range transcripts.
+    partial=range_start>0 or range_end<duration
+    cache_prefix=('transcript-range-'+hashlib.sha256(f'{range_start}:{range_end}'.encode()).hexdigest()[:16]) if partial else 'transcript'
+    transcript=folder/(cache_prefix+'.json')
     segments=[]
     if transcript.exists():
         segments=json.loads(transcript.read_text(encoding='utf8'))
@@ -473,27 +507,34 @@ def process(folder, config, update):
         update(stage='model',progress=2,message='Descargando o cargando Whisper. La primera vez necesita internet y puede tardar varios minutos.',duration=duration)
         from faster_whisper import WhisperModel
         model=WhisperModel(os.environ.get('WHISPER_MODEL','small'),device=os.environ.get('WHISPER_DEVICE','cpu'),compute_type=os.environ.get('WHISPER_COMPUTE','int8'),cpu_threads=2,num_workers=1)
-        for offset in range(0,math.ceil(duration),300):
-            checkpoint=folder/f'transcript-{offset:06d}.json'
+        for index in range(math.ceil(selected_duration/300)):
+            offset=range_start+index*300
+            block_duration=min(300,range_end-offset)
+            checkpoint=folder/(f'{cache_prefix}-{index:06d}.json' if partial else f'transcript-{int(offset):06d}.json')
             if checkpoint.exists():
                 segments.extend(json.loads(checkpoint.read_text(encoding='utf8')))
                 continue
-            update(stage='transcribe',message=f'Transcribiendo desde el minuto {offset//60} de {math.ceil(duration/60)}')
+            update(stage='transcribe',message=f'Transcribiendo tramo elegido: bloque {index+1} de {math.ceil(selected_duration/300)}')
             audio=folder/'working.wav'
-            run(['ffmpeg','-nostdin','-v','error','-y','-ss',str(offset),'-i',str(source),'-t','300','-map','0:a:0','-vn','-ac','1','-ar','16000',str(audio)])
+            run(['ffmpeg','-nostdin','-v','error','-y','-ss',str(offset),'-i',str(source),'-t',str(block_duration),'-map','0:a:0','-vn','-ac','1','-ar','16000',str(audio)])
             stream,_=model.transcribe(str(audio),language=config.get('language') or None,vad_filter=True,beam_size=3)
             block=[]
             for s in stream:
-                block.append({'start':round(offset+s.start,3),'end':round(min(duration,offset+s.end),3),'text':s.text.strip()})
-                update(progress=5+int(50*min(duration,offset+s.end)/duration),message=f'Transcribiendo: minuto {int((offset+s.end)//60)} de {math.ceil(duration/60)}')
+                a=max(range_start,offset+s.start)
+                b=min(range_end,offset+block_duration,offset+s.end)
+                if a<b:block.append({'start':round(a,3),'end':round(b,3),'text':s.text.strip()})
+                update(progress=5+int(50*min(selected_duration,offset-range_start+s.end)/selected_duration),
+                       message=f'Transcribiendo tramo elegido: bloque {index+1} de {math.ceil(selected_duration/300)}')
             checkpoint.write_text(json.dumps(block,ensure_ascii=False),encoding='utf8')
             segments.extend(block)
             audio.unlink(missing_ok=True)
         transcript.write_text(json.dumps(segments,ensure_ascii=False),encoding='utf8')
         del model  # Release model RAM before encoding video.
-    update(stage='select',progress=60,message='Analizando la transcripción')
+    segments=[{**s,'start':max(range_start,s['start']),'end':min(range_end,s['end'])}
+              for s in segments if s['end']>range_start and s['start']<range_end]
+    update(stage='select',progress=60,message='Analizando la transcripción del tramo elegido')
     hits=keyword_hits(segments,config['criterion']) if config['mode']=='keywords' else semantic_hits(segments,config['criterion'],lambda p,m:update(progress=p,message=m),folder,lambda stats:update(ai_usage=stats))
-    clips=intervals(hits,duration,config['minimum'],config['maximum'],config['context'])
+    clips=range_intervals(hits,range_start,range_end,config['minimum'],config['maximum'],config['context'])
     update(stage='export')
     for i,c in enumerate(clips):
         c['file']=f'clip-{i+1:03d}.mp4'
@@ -503,4 +544,5 @@ def process(folder, config, update):
         with zipfile.ZipFile(folder/'clips.zip','w',compression=zipfile.ZIP_STORED,allowZip64=True) as z:
             for c in clips: z.write(folder/c['file'],c['file'])
     update(status='complete',stage='complete',progress=100,message='Clips listos' if clips else 'No se encontraron coincidencias. Prueba otro criterio.',clips=clips)
+
 
