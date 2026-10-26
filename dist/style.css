@@ -50,3 +50,39 @@
 .trim-fields output{font:600 16px monospace;color:#283d22}
 .trim-fields span:last-child{text-align:right}
 .trim-ruler{margin:0 32px}
+
+
+/* Theme switch remains available on desktop and mobile. */
+.header-actions{display:flex;align-items:center;gap:10px}.theme-toggle{white-space:nowrap;font-size:10px}
+@media(max-width:560px){header{height:auto;min-height:76px;flex-wrap:wrap;gap:8px;padding:12px 0}.header-actions{margin-left:auto;gap:6px}.theme-toggle{padding:8px;font-size:9px}}
+:root[data-theme=dark]{--bg:#101713;--ink:#e8efe4;--muted:#b0bda8;--line:#354438;--dark:#0a100d;color-scheme:dark}
+[data-theme=dark] .panel,[data-theme=dark] .clip,[data-theme=dark] .historyrow,[data-theme=dark] .empty,[data-theme=dark] dialog{background:#1a241d;border-color:#354438}
+[data-theme=dark] .secondary,[data-theme=dark] .connection,[data-theme=dark] .chips button,[data-theme=dark] .uploadicon{background:#243127;border-color:#465b3c;color:#d4e4c8}
+[data-theme=dark] .connection.online{border-color:#71964f}
+[data-theme=dark] .drop{background:linear-gradient(135deg,#202d22,#19251c);border-color:#526347}
+[data-theme=dark] .drop.drag{background:#34462a;border-color:#a4ce6b}
+[data-theme=dark] textarea,[data-theme=dark] .inputunit input,[data-theme=dark] dialog>input,[data-theme=dark] .language select{background:#121c16;color:#e8efe4;border-color:#46563e}
+[data-theme=dark] .inputunit{border-color:#46563e}
+[data-theme=dark] textarea::placeholder,[data-theme=dark] input::placeholder{color:#9aa991}
+[data-theme=dark] .segmented,[data-theme=dark] .tag,[data-theme=dark] .progress{background:#111b14;color:#b9c6ae}
+[data-theme=dark] .segmented button.chosen{background:#35462b;color:#e0f2d2}
+[data-theme=dark] .tag.green,[data-theme=dark] .usage-pill{background:#30452a;color:#c6e6a6}
+[data-theme=dark] .usage-card{background:linear-gradient(135deg,#202d23,#19251d);border-color:#3a4b33}
+[data-theme=dark] .usage-primary{border-color:#3a4b33}
+[data-theme=dark] .usage-primary strong,[data-theme=dark] .usage-metrics strong,[data-theme=dark] .trim-fields output,[data-theme=dark] .trim-selection-info strong{color:#d4efb7}
+[data-theme=dark] .range-selection{background:#24321e;border-color:#455e33}
+[data-theme=dark] .trim-track{background:repeating-linear-gradient(90deg,#516144 0 2px,#2e3d25 2px 16px)}
+[data-theme=dark] .trim-selected{background:#a5d958aa;border-color:#c6f56b}
+[data-theme=dark] .trim-selection-info,[data-theme=dark] .detailnote,[data-theme=dark] details{border-color:#3c4b34}
+[data-theme=dark] .clipbody .clipdelete{color:#ffa99d}
+[data-theme=dark] .clipdelete:hover{background:#482927;border-color:#a95b50}
+[data-theme=dark] #notice:not(:empty){background:#392e1d;border-color:#806337;color:#f4d59b}
+[data-theme=dark] #trimError{color:#ffaca1}
+[data-theme=dark] .film.one{background:#2b3b27;border-color:#4b5f3c;color:#bdd3a8}
+[data-theme=dark] .film.two{border-color:var(--bg)}
+[data-theme=dark] .orbit{border-color:#33472c}
+[data-theme=dark] .steps b{border-color:#526547}
+[data-theme=dark] .steps .current b{background:#344b27;border-color:#66844d}
+[data-theme=dark] .steps .current,[data-theme=dark] .drop u{color:#d2eab9}
+[data-theme=dark] .heading h1 em{color:#add474}
+[data-theme=dark] .breadcrumb,[data-theme=dark] .eyebrow,[data-theme=dark] .heading p,[data-theme=dark] dialog p,[data-theme=dark] dialog small,[data-theme=dark] details,[data-theme=dark] .close,[data-theme=dark] .panelhead h2 span,[data-theme=dark] .drop>span:not(.uploadicon),[data-theme=dark] .drop small,[data-theme=dark] .sourcefoot p,[data-theme=dark] .sourcefoot small,[data-theme=dark] .detailnote,[data-theme=dark] .options>label,[data-theme=dark] .inputunit span,[data-theme=dark] .language,[data-theme=dark] .hint,[data-theme=dark] .actionbar div>span,[data-theme=dark] footer,[data-theme=dark] footer span:first-child,[data-theme=dark] #processing p,[data-theme=dark] #processing small,[data-theme=dark] .resulthead p,[data-theme=dark] .clipbody p,[data-theme=dark] .historyrow small,[data-theme=dark] .empty,[data-theme=dark] .usage-day,[data-theme=dark] .usage-intro,[data-theme=dark] .usage-footnote,[data-theme=dark] .usage-primary span,[data-theme=dark] .usage-metrics small,[data-theme=dark] .usage-note,[data-theme=dark] .range-selection p,[data-theme=dark] #trimPreviewNote,[data-theme=dark] .trim-ruler,[data-theme=dark] .trim-fields span,[data-theme=dark] .steps,[data-theme=dark] .segmented button{color:#b4c3a8}

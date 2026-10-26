@@ -31,7 +31,13 @@ class ServerRecoveryTests(unittest.TestCase):
                     try: health=api('/health'); break
                     except OSError:time.sleep(.03)
                 else:self.fail('Server did not start')
-                self.assertEqual(health['version'],'0.4.0'); self.assertFalse(health['semantic'])
+                self.assertEqual(health['version'],(Path(__file__).resolve().parent.parent/'VERSION').read_text().strip()); self.assertFalse(health['semantic'])
+                # Theme bootstrap must load publicly, including the cache-version query.
+                with urlopen(base+'/theme.js?v=0.4.0-theme') as response:
+                    self.assertIn('javascript',response.headers['Content-Type'])
+                    self.assertIn('applyTheme',response.read().decode())
+                with urlopen(base+'/') as response:
+                    self.assertIn('CLIPFORGE STUDIO / V'+health['version'],response.read().decode())
                 usage=api('/usage')
                 self.assertIn('gemini',usage['providers']); self.assertIn('groq',usage['providers'])
                 self.assertNotIn('GEMINI_API_KEY',json.dumps(usage)); self.assertNotIn('GROQ_API_KEY',json.dumps(usage))
@@ -148,5 +154,6 @@ class ServerRecoveryTests(unittest.TestCase):
                 proc.terminate();proc.communicate(timeout=5)
 
 if __name__=='__main__':unittest.main()
+
 
 

@@ -6,6 +6,8 @@ from pathlib import Path
 from urllib.parse import urlparse,parse_qs
 from pipeline import process, ai_provider, ai_ready, fallback_ready, error_message, safe_detail, usage_snapshot, processing_range
 
+VERSION=(Path(__file__).resolve().parent.parent/'VERSION').read_text(encoding='utf8').strip()
+
 ROOT=Path(os.environ.get('DATA_DIR','/data')); ROOT.mkdir(parents=True,exist_ok=True)
 PREVIEW_ROOT=ROOT/'previews'; PREVIEW_ROOT.mkdir(parents=True,exist_ok=True)
 TOKEN=os.environ.get('APP_TOKEN','')
@@ -149,11 +151,11 @@ class Handler(BaseHTTPRequestHandler):
                         self.wfile.write(chunk); remaining-=len(chunk)
                 return
             except (BrokenPipeError,ConnectionResetError): return
-        if path=='/' or path in ('/app.js','/style.css','/clipforge-source.zip'):
+        if path=='/' or path in ('/app.js','/theme.js','/style.css','/clipforge-source.zip'):
             file=Path(__file__).parent.parent/'dist'/('index.html' if path=='/' else path[1:])
-            body=file.read_bytes(); self.send_response(200); self.send_header('Content-Type',{'/':'text/html','/app.js':'text/javascript','/style.css':'text/css','/clipforge-source.zip':'application/zip'}[path]); self.send_header('Content-Length',str(len(body))); self.end_headers(); self.wfile.write(body); return
+            body=file.read_bytes(); self.send_response(200); self.send_header('Content-Type',{'/':'text/html','/app.js':'text/javascript','/theme.js':'text/javascript','/style.css':'text/css','/clipforge-source.zip':'application/zip'}[path]); self.send_header('Content-Length',str(len(body))); self.end_headers(); self.wfile.write(body); return
         if not self.authorized(): return
-        if path=='/health':return self.reply({'ok':True,'version':'0.4.0','range_selection':True,'semantic':ai_ready(),'provider':ai_provider(),'fallback':'groq' if fallback_ready() else None,'max_bytes':MAX_BYTES})
+        if path=='/health':return self.reply({'ok':True,'version':VERSION,'range_selection':True,'semantic':ai_ready(),'provider':ai_provider(),'fallback':'groq' if fallback_ready() else None,'max_bytes':MAX_BYTES})
         if path=='/usage':return self.reply(usage_snapshot())
         pm=re.fullmatch(r'/previews/([a-f0-9]{32})',path)
         if pm:
@@ -371,5 +373,6 @@ class Handler(BaseHTTPRequestHandler):
         self.reply({'ok':True})
 
 if __name__=='__main__':ThreadingHTTPServer(('0.0.0.0',int(os.environ.get('PORT','8000'))),Handler).serve_forever()
+
 
 

@@ -1,4 +1,18 @@
 const $=id=>document.getElementById(id);let mode='semantic',file=null,base=localStorage.getItem('clipforge-endpoint')||'',token=sessionStorage.getItem('clipforge-token')||'',connected=false,active=null,timer=null,uploading=false,health=null,usageTimer=null,usageData=null,jobUsage=null;
+const APP_VERSION='0.4.0';
+function updateThemeButton(){
+  const dark=document.documentElement.dataset.theme==='dark';
+  $('themeToggle').textContent=dark?'☀ Modo claro':'☾ Modo oscuro';
+  $('themeToggle').setAttribute('aria-pressed',String(dark));
+  $('themeToggle').setAttribute('aria-label',dark?'Activar modo claro':'Activar modo oscuro');
+}
+$('themeToggle').onclick=()=>{
+  const theme=document.documentElement.dataset.theme==='dark'?'light':'dark';
+  applyTheme(theme);try{localStorage.setItem('clipforge-theme',theme);}catch(e){}
+  updateThemeButton();
+};
+updateThemeButton();
+
 if(!base)base=['localhost','127.0.0.1'].includes(location.hostname)?location.origin:'http://localhost:8000';
 $('endpoint').value=base;$('token').value=token;$('originText').textContent='Origen de esta web: '+location.origin;
 const message=t=>$('notice').textContent=t;
@@ -15,8 +29,8 @@ async function api(path,options={}){
 }
 function openSettings(){$('settings').showModal();}
 ['connection','settingsNav'].forEach(id=>$(id).onclick=openSettings);
-$('connect').onclick=async()=>{try{const url=new URL($('endpoint').value);if(url.protocol!=='https:'&&!(url.protocol==='http:'&&['localhost','127.0.0.1'].includes(url.hostname)))throw Error('Usa HTTPS o un servidor local.');base=url.origin;token=$('token').value.trim();$('connect').disabled=true;$('connectionResult').textContent='Conectando…';await connect();localStorage.setItem('clipforge-endpoint',base);sessionStorage.setItem('clipforge-token',token);$('connectionResult').textContent='Conexión lista.';$('settings').close();message(health?.version==='0.4.0'?'Motor 0.4.0 conectado. Ya puedes analizar tu stream.':'Tu motor es antiguo. Ejecuta git pull en la carpeta original y deja que el hook reconstruya Docker antes de analizar.');}catch(e){connected=false;$('connection').classList.remove('online');$('connection').querySelector('span').textContent='Motor sin conectar';$('connectionResult').textContent=e.message||'No se pudo conectar.';}finally{$('connect').disabled=false;}};
-async function connect(){const h=await api('/health');health=h;connected=true;$('connection').classList.add('online');$('connection').querySelector('span').textContent='Motor '+h.version+' conectado';$('file').dataset.max=h.max_bytes;updateHint();if(h.version!=='0.4.0')message('Tu motor necesita actualizarse. Ejecuta git pull en la carpeta original; el hook instalado debe reconstruir Docker.');await history();active=localStorage.getItem('clipforge-job');if(active)poll();await refreshUsage();if(!usageTimer)usageTimer=setInterval(()=>{if(connected)refreshUsage();},10000);}
+$('connect').onclick=async()=>{try{const url=new URL($('endpoint').value);if(url.protocol!=='https:'&&!(url.protocol==='http:'&&['localhost','127.0.0.1'].includes(url.hostname)))throw Error('Usa HTTPS o un servidor local.');base=url.origin;token=$('token').value.trim();$('connect').disabled=true;$('connectionResult').textContent='Conectando…';await connect();localStorage.setItem('clipforge-endpoint',base);sessionStorage.setItem('clipforge-token',token);$('connectionResult').textContent='Conexión lista.';$('settings').close();message(health?.version===APP_VERSION?'Motor '+APP_VERSION+' conectado. Ya puedes analizar tu stream.':'Tu motor es antiguo. Ejecuta git pull en la carpeta original y deja que el hook reconstruya Docker antes de analizar.');}catch(e){connected=false;$('connection').classList.remove('online');$('connection').querySelector('span').textContent='Motor sin conectar';$('connectionResult').textContent=e.message||'No se pudo conectar.';}finally{$('connect').disabled=false;}};
+async function connect(){const h=await api('/health');health=h;connected=true;$('connection').classList.add('online');$('connection').querySelector('span').textContent='Motor '+h.version+' conectado';$('file').dataset.max=h.max_bytes;updateHint();if(h.version!==APP_VERSION)message('Las versiones no coinciden: interfaz '+APP_VERSION+' y motor '+h.version+'. Actualiza el proyecto y recarga la página.');await history();active=localStorage.getItem('clipforge-job');if(active)poll();await refreshUsage();if(!usageTimer)usageTimer=setInterval(()=>{if(connected)refreshUsage();},10000);}
 function updateHint(){$('modeHint').textContent=mode==='keywords'?'Busca frases en la voz transcrita, sin API de pago. Contexto añade segundos antes y después de cada coincidencia.':health?.semantic?'IA disponible: '+(health.provider||'OpenAI')+(health.fallback?' · respaldo automático: '+health.fallback:'')+'. Analiza la transcripción; se aplican las cuotas del proveedor.':'Para usar Gemini, configura AI_PROVIDER=gemini y GEMINI_API_KEY en el .env del motor y reinícialo.';}
 function setMode(m){mode=m;$('semantic').classList.toggle('chosen',m==='semantic');$('keywords').classList.toggle('chosen',m==='keywords');$('criterionLabel').textContent=m==='semantic'?'¿Qué momentos quieres encontrar?':'Palabras o frases, separadas por comas';$('criterion').placeholder=m==='semantic'?'Ej.: Cuando cuenta una anécdota graciosa con un final inesperado…':'Ej.: Colombia, no lo puedo creer, torneo';updateHint();document.querySelector('.chips').classList.toggle('hidden',m!=='semantic');}
 $('semantic').onclick=()=>setMode('semantic');$('keywords').onclick=()=>setMode('keywords');document.querySelectorAll('[data-prompt]').forEach(b=>b.onclick=()=>{$('criterion').value=b.dataset.prompt;});
@@ -325,6 +339,7 @@ $('preview').addEventListener('close',()=>{$('previewVideo').pause();$('previewV
 async function history(){try{const jobs=await api('/jobs');$('jobCount').textContent=jobs.length;$('historyList').replaceChildren();if(!jobs.length)$('historyList').append(el('div','empty','Todavía no has analizado ningún stream. Crea tu primer proyecto.'));for(const j of jobs){const r=el('div','historyrow'),info=el('div');info.append(el('strong','',j.name),el('small','',new Date(j.created*1000).toLocaleString('es-CO')+(j.config?.range_end?' · Tramo '+time(j.config.range_start||0)+' → '+time(j.config.range_end):'')+' · '+({complete:'Listo · '+j.clips.length+' clips',failed:'Error',running:'Analizando',queued:'En cola',uploading:'Pendiente de subida'}[j.status]||j.status)));const open=el('button','secondary','Abrir');open.onclick=()=>{active=j.id;localStorage.setItem('clipforge-job',active);view('new');};r.append(info,open);if(['complete','failed','uploading'].includes(j.status)){const del=el('button','secondary','Eliminar');del.onclick=async()=>{if(!confirm('¿Eliminar este stream y sus clips del servidor?'))return;try{await api('/jobs/'+j.id,{method:'DELETE'});if(active===j.id){active=null;clearTimeout(timer);localStorage.removeItem('clipforge-job');jobUsage=null;renderUsage();$('results').classList.add('hidden');$('processing').classList.add('hidden');$('analyze').disabled=false;}await history();}catch(e){message(e.message);}};r.append(del);}$('historyList').append(r);}}catch(e){message(e.message);}}
 window.addEventListener('beforeunload',e=>{if(uploading){e.preventDefault();e.returnValue='';}});
 if(base&&token)connect().catch(()=>message('Vuelve a conectar el motor para continuar.'));
+
 
 
 

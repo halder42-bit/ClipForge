@@ -1,12 +1,29 @@
 // Contract tests: execute the real UI script with an isolated DOM/API harness.
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
-const nodes=new Map();
-function node(){return {focus(){},setPointerCapture(id){this.pointer=id;},hasPointerCapture(id){return this.pointer===id;},releasePointerCapture(){this.pointer=null;},getBoundingClientRect(){return {left:100,width:600};},children:[],isConnected:true,value:'',textContent:'',dataset:{},style:{},classList:{add(){},remove(){},toggle(){},contains(){return false;}},querySelector(){return node();},addEventListener(){},append(...items){this.children.push(...items);},replaceChildren(){this.children=[];},setAttribute(){},showModal(){this.open=true;},close(){this.open=false;},pause(){},load(){},removeAttribute(){}};}
+const nodes=new Map(),preferences=new Map();
+function node(){return {focus(){},setPointerCapture(id){this.pointer=id;},hasPointerCapture(id){return this.pointer===id;},releasePointerCapture(){this.pointer=null;},getBoundingClientRect(){return {left:100,width:600};},children:[],isConnected:true,value:'',textContent:'',dataset:{},style:{},classList:{add(){},remove(){},toggle(){},contains(){return false;}},querySelector(){return node();},addEventListener(){},append(...items){this.children.push(...items);},replaceChildren(){this.children=[];},setAttribute(k,v){this[k]=v;},showModal(){this.open=true;},close(){this.open=false;},pause(){},load(){},removeAttribute(){}};}
 const get=id=>{if(!nodes.has(id))nodes.set(id,node());return nodes.get(id);};
-const context={document:{getElementById:get,querySelector:()=>node(),querySelectorAll:()=>[],createElement:()=>node()},localStorage:{getItem(){return null;},setItem(){},removeItem(){}},sessionStorage:{getItem(){return null;},setItem(){}},location:{hostname:'clipforge-online.navypoppy512.chatgpt.site',origin:'https://clipforge-online.navypoppy512.chatgpt.site'},window:{addEventListener(){}},URL,AbortController,TypeError,console,setInterval(){},clearTimeout(){},setTimeout(fn,ms){context.lastDelay=ms;return 1;},fetch:async()=>{throw new TypeError('network');}};
-vm.createContext(context);vm.runInContext(fs.readFileSync('dist/app.js','utf8'),context);
+const context={document:{documentElement:node(),getElementById:get,querySelector:()=>node(),querySelectorAll:()=>[],createElement:()=>node()},localStorage:{getItem(k){return preferences.get(k)||null;},setItem(k,v){preferences.set(k,v);},removeItem(k){preferences.delete(k);}},sessionStorage:{getItem(){return null;},setItem(){}},location:{hostname:'clipforge-online.navypoppy512.chatgpt.site',origin:'https://clipforge-online.navypoppy512.chatgpt.site'},window:{addEventListener(){}},URL,AbortController,TypeError,console,setInterval(){},clearTimeout(){},setTimeout(fn,ms){context.lastDelay=ms;return 1;},fetch:async()=>{throw new TypeError('network');}};
+vm.createContext(context);vm.runInContext(fs.readFileSync('dist/theme.js','utf8'),context);vm.runInContext(fs.readFileSync('dist/app.js','utf8'),context);
 async function run(code){return vm.runInContext(code,context);}
 (async()=>{
+ // Theme persists, supports system preference, and survives blocked storage.
+ assert.equal(context.document.documentElement.dataset.theme,'light');
+ get('themeToggle').onclick();
+ assert.equal(context.document.documentElement.dataset.theme,'dark');
+ assert.equal(preferences.get('clipforge-theme'),'dark');
+ assert.equal(get('themeToggle')['aria-pressed'],'true');
+ await run("applyTheme(preferredTheme());updateThemeButton()");
+ assert.match(get('themeToggle').textContent,/Modo claro/);
+ get('themeToggle').onclick();assert.equal(preferences.get('clipforge-theme'),'light');
+ preferences.delete('clipforge-theme');context.matchMedia=()=>({matches:true});
+ assert.equal(await run('preferredTheme()'),'dark');
+ const storage=context.localStorage;context.localStorage={getItem(){throw Error('blocked');},setItem(){throw Error('blocked');}};
+ assert.equal(await run('preferredTheme()'),'dark');get('themeToggle').onclick();
+ context.localStorage=storage;
+ const version=fs.readFileSync('VERSION','utf8').trim();
+ assert.equal(await run('APP_VERSION'),version);
+ assert.ok(fs.readFileSync('dist/index.html','utf8').includes('CLIPFORGE STUDIO / V'+version));
  assert.equal(get('endpoint').value,'http://localhost:8000');
  await run("usageData={providers:{gemini:{total_tokens:12,prompt_tokens:10,completion_tokens:2,requests:1},groq:{rate_limit_remaining_tokens:0}}};renderUsage()");
  assert.equal(get('geminiRemaining').textContent,'No disponible');
@@ -124,3 +141,4 @@ async function run(code){return vm.runInContext(code,context);}
  await run("upload=async()=>{}");await get('analyze').onclick();assert.equal(await run('active'),'drag-job');
  console.log('Frontend contract checks passed: deletion, marker drags, preview seeking, cancellation and API bounds');
 })().catch(e=>{console.error(e);process.exitCode=1;});
+
