@@ -1,5 +1,5 @@
 const $=id=>document.getElementById(id);let mode='semantic',file=null,base=localStorage.getItem('clipforge-endpoint')||'',token=sessionStorage.getItem('clipforge-token')||'',connected=false,active=null,timer=null,uploading=false,health=null,usageTimer=null,usageData=null,jobUsage=null;
-const APP_VERSION='0.5.0';
+const APP_VERSION='0.5.1';
 function updateThemeButton(){
   const dark=document.documentElement.dataset.theme==='dark';
   $('themeToggle').textContent=dark?'☀ Modo claro':'☾ Modo oscuro';
@@ -338,6 +338,7 @@ function renderClips(j){
       const evidence=el('details','context-evidence');
       evidence.append(el('summary','','Ver contexto revisado'),
         el('p','','Inicio: '+c.context_review.setup),el('p','','Cierre: '+c.context_review.payoff));
+      if(c.context_review.limited)evidence.append(el('p','','Revisado con una ventana de contexto reducida por el límite del proveedor.'));
       body.append(evidence);
     }
     card.append(visual,body);$('clipGrid').append(card);
@@ -349,6 +350,7 @@ $('preview').addEventListener('close',()=>{$('previewVideo').pause();$('previewV
 async function history(){try{const jobs=await api('/jobs');$('jobCount').textContent=jobs.length;$('historyList').replaceChildren();if(!jobs.length)$('historyList').append(el('div','empty','Todavía no has analizado ningún stream. Crea tu primer proyecto.'));for(const j of jobs){const r=el('div','historyrow'),info=el('div');info.append(el('strong','',j.name),el('small','',new Date(j.created*1000).toLocaleString('es-CO')+(j.config?.range_end?' · Tramo '+time(j.config.range_start||0)+' → '+time(j.config.range_end):'')+' · '+({complete:'Listo · '+j.clips.length+' clips',failed:'Error',running:'Analizando',queued:'En cola',uploading:'Pendiente de subida'}[j.status]||j.status)));const open=el('button','secondary','Abrir');open.onclick=()=>{active=j.id;localStorage.setItem('clipforge-job',active);view('new');};r.append(info,open);if(['complete','failed','uploading'].includes(j.status)){const del=el('button','secondary','Eliminar');del.onclick=async()=>{if(!confirm('¿Eliminar este stream y sus clips del servidor?'))return;try{await api('/jobs/'+j.id,{method:'DELETE'});if(active===j.id){active=null;clearTimeout(timer);localStorage.removeItem('clipforge-job');jobUsage=null;renderUsage();$('results').classList.add('hidden');$('processing').classList.add('hidden');$('analyze').disabled=false;}await history();}catch(e){message(e.message);}};r.append(del);}$('historyList').append(r);}}catch(e){message(e.message);}}
 window.addEventListener('beforeunload',e=>{if(uploading){e.preventDefault();e.returnValue='';}});
 if(base&&token)connect().catch(()=>message('Vuelve a conectar el motor para continuar.'));
+
 
 
 

@@ -140,17 +140,19 @@ async function run(code){return vm.runInContext(code,context);}
  };
  await run("upload=async()=>{}");await get('analyze').onclick();assert.equal(await run('active'),'drag-job');
  // Review evidence and rejected candidates are visible, including zero-result jobs.
- await run("renderClips({id:'review-job',name:'Stream',selection_review:{candidates:3,accepted:1,discarded:2,reasons:['Falta cierre']},clips:[{file:'clip-001.mp4',start:10,end:40,title:'Historia',reason:'Completa',context_review:{setup:'Ayer perdí las llaves.',payoff:'Estaban en mi bolsillo.'}}]})");
+ await run("renderClips({id:'review-job',name:'Stream',selection_review:{candidates:3,accepted:1,discarded:2,reasons:['Falta cierre']},clips:[{file:'clip-001.mp4',start:10,end:40,title:'Historia',reason:'Completa',context_review:{setup:'Ayer perdí las llaves.',payoff:'Estaban en mi bolsillo.',limited:true}}]})");
  assert.match(get('selectionReview').textContent,/1 aprobados de 3 candidatos/);
  assert.match(get('selectionReview').textContent,/Falta cierre/);
  const evidence=get('clipGrid').children[0].children[1].children[4];
  assert.equal(evidence.children[0].textContent,'Ver contexto revisado');
  assert.match(evidence.children[1].textContent,/Ayer perdí/);
+ assert.match(evidence.children[3].textContent,/ventana de contexto reducida/);
  await run("renderClips({id:'review-job',name:'Stream',selection_review:{candidates:2,accepted:0,discarded:2,reasons:['Sin desenlace']},clips:[],message:'Ningún candidato pasó la revisión de contexto.'})");
  assert.match(get('clipGrid').children[0].textContent,/revisión de contexto/);
  await run("mode='semantic';health={semantic:true};connected=true");
  await get('analyze').onclick();assert.match(get('notice').textContent,/contexto completo/);
  console.log('Frontend contract checks passed: deletion, marker drags, preview seeking, cancellation and API bounds');
 })().catch(e=>{console.error(e);process.exitCode=1;});
+
 
 

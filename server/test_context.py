@@ -119,14 +119,14 @@ class ContextTests(unittest.TestCase):
     def test_invalid_review_not_cached_and_retry_only_repeats_review(self):
         candidate=json.dumps({'clips':[{'start':22,'end':27}]})
         valid=json.dumps({'clips':[approved()]})
-        with tempfile.TemporaryDirectory() as d,patch('pipeline.gemini_response',side_effect=[candidate,'{"clips":[]}',valid]) as call:
+        with tempfile.TemporaryDirectory() as d,patch('pipeline.gemini_response',side_effect=[candidate,'{"clips":[]}','{"clips":[]}',valid]) as call:
             with self.assertRaises(pipeline.ProcessingError):
                 pipeline.semantic_hits(SEGMENTS,'historia',lambda *a:None,Path(d),clip_policy=POLICY)
             self.assertEqual(len(list(Path(d).glob('selection-*.json'))),1)
             clips=pipeline.semantic_hits(SEGMENTS,'historia',lambda *a:None,Path(d),clip_policy=POLICY)
-            self.assertEqual(len(clips),1);self.assertEqual(call.call_count,3)
+            self.assertEqual(len(clips),1);self.assertEqual(call.call_count,4)
             pipeline.semantic_hits(SEGMENTS,'historia',lambda *a:None,Path(d),clip_policy=POLICY)
-            self.assertEqual(call.call_count,3)
+            self.assertEqual(call.call_count,4)
 
     @patch.dict(os.environ,{**ENV,'AI_FALLBACK_PROVIDER':'groq','GROQ_API_KEY':'test'})
     def test_review_uses_fallback_and_reports_usage(self):
@@ -162,3 +162,4 @@ class ContextTests(unittest.TestCase):
                 self.assertEqual(review,{'candidates':2,'accepted':1,'discarded':1,'reasons':['Sin cierre']})
 
 if __name__=='__main__':unittest.main()
+

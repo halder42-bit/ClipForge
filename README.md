@@ -86,3 +86,30 @@ subtítulos, música o montaje. La revisión de la IA puede equivocarse; las cit
 las comprobaciones de límites no garantizan calidad narrativa. Antes de añadir
 edición automática, validar con grabaciones reales si los clips se entienden solos,
 conservan el remate y cumplen el criterio del usuario.
+
+
+
+### 0.5.1 — Recuperación ante HTTP 413 y respuestas inválidas
+
+- Las instrucciones de detección y revisión usan un solo esquema JSON por solicitud.
+- El transporte envía JSON compacto sin eliminar texto de la transcripción.
+- Una respuesta JSON inválida o incompleta se repite una vez por bloque, respetando
+  el intervalo del proveedor. Se admiten objetos completos envueltos en un bloque
+  Markdown JSON; no se reconstruyen respuestas truncadas ni se inventan campos.
+- Un HTTP 413 se distingue de errores de clave, permisos y cuota. La detección divide
+  el bloque por segmentos completos con solapamiento donde es posible. Conserva
+  todos los segmentos y guarda las respuestas válidas de los subbloques.
+- La revisión reduce únicamente contexto periférico, manteniendo el candidato y
+  sus intervenciones vecinas. Se rechaza una aprobación que llegue a un borde
+  recortado. Los resultados aprobados con menos contexto lo indican en la tarjeta.
+  Si ni esa ventana cabe, se descarta el candidato con un motivo explícito; no se
+  exporta una historia cortada. Si ni un segmento de detección cabe, el trabajo falla
+  con una explicación, conservando el avance. La subdivisión tiene profundidad
+  máxima de seis niveles y no intenta eludir los límites de cuota del proveedor.
+- Se conservan las claves de caché de 0.5.0 para reutilizar respuestas válidas en
+  trabajos fallidos. No cambia el modelo ni requiere modificar .env.
+
+Después de actualizar y reconstruir Docker, abrir el trabajo fallido en Mis streams
+ y pulsar Reintentar. No hace falta volver a subir el video si el volumen sigue intacto.
+Las pruebas usan respuestas simuladas; verificar el caso concreto con la cuenta y
+el video del usuario sigue siendo necesario.
