@@ -137,17 +137,6 @@ class FallbackTests(unittest.TestCase):
                     self.assertNotIn('groq-secret',str(error.exception))
                     self.assertNotIn('sensitive response',str(error.exception))
 
-    def test_groq_413_is_reducible_and_does_not_retry_the_same_request(self):
-        calls=[]
-        def handler(req):
-            calls.append(req)
-            return httpx.Response(413,text='groq-secret private organization details')
-        with self.groq_transport(handler),patch('pipeline.time.sleep') as sleep:
-            with self.assertRaisesRegex(pipeline.RequestSizeError,'413') as error:
-                pipeline.groq_response('test',lambda *x:None)
-            self.assertEqual(len(calls),1);sleep.assert_not_called()
-            self.assertNotIn('groq-secret',str(error.exception))
-
     def test_groq_connection_error_is_safe(self):
         def handler(req):
             raise httpx.ConnectError('groq-secret',request=req)
@@ -165,4 +154,3 @@ class FallbackTests(unittest.TestCase):
             sleep.assert_not_called()
 
 if __name__=='__main__': unittest.main()
-

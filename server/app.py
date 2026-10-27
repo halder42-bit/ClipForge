@@ -155,7 +155,7 @@ class Handler(BaseHTTPRequestHandler):
             file=Path(__file__).parent.parent/'dist'/('index.html' if path=='/' else path[1:])
             body=file.read_bytes(); self.send_response(200); self.send_header('Content-Type',{'/':'text/html','/app.js':'text/javascript','/theme.js':'text/javascript','/style.css':'text/css','/clipforge-source.zip':'application/zip'}[path]); self.send_header('Content-Length',str(len(body))); self.end_headers(); self.wfile.write(body); return
         if not self.authorized(): return
-        if path=='/health':return self.reply({'ok':True,'version':VERSION,'range_selection':True,'context_review':True,'retry':True,'semantic':ai_ready(),'provider':ai_provider(),'fallback':'groq' if fallback_ready() else None,'max_bytes':MAX_BYTES})
+        if path=='/health':return self.reply({'ok':True,'version':VERSION,'range_selection':True,'semantic':ai_ready(),'provider':ai_provider(),'fallback':'groq' if fallback_ready() else None,'max_bytes':MAX_BYTES})
         if path=='/usage':return self.reply(usage_snapshot())
         pm=re.fullmatch(r'/previews/([a-f0-9]{32})',path)
         if pm:
@@ -373,7 +373,6 @@ class Handler(BaseHTTPRequestHandler):
         self.reply({'ok':True})
 
 if __name__=='__main__':ThreadingHTTPServer(('0.0.0.0',int(os.environ.get('PORT','8000'))),Handler).serve_forever()
-
 
 
 

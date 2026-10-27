@@ -10,7 +10,7 @@ Requisitos: Docker con Compose, disco para el archivo original más clips y ZIP,
 2. Sustituir `APP_TOKEN` por una clave aleatoria. Generar con `python -c "import secrets; print(secrets.token_urlsafe(32))"`.
 3. Para criterios con IA: configurar `AI_PROVIDER=gemini` y `GEMINI_API_KEY`. Ver ACTUALIZAR-WINDOWS.md para cuotas y actualización local. OpenAI sigue disponible si configuras explícitamente `AI_PROVIDER=openai` y su clave. Sin API funciona Palabras clave.
 4. Ejecutar `docker compose up --build -d` en la carpeta del proyecto.
-5. Abrir `http://localhost:8000`; en «Conexión del motor» usar esa dirección y el APP_TOKEN configurado.
+5. Abrir `http://localhost:18000`; en «Conexión del motor» usar esa dirección y el APP_TOKEN configurado.
 6. Seleccionar un video. La duración se detecta automáticamente. En «Editar» puedes reproducir y recorrer la línea de tiempo, arrastrar los extremos para marcar inicio y final, y guardar el tramo. Luego escribe el criterio, configura la duración de los clips y analiza. Una vez que el archivo esté subido, puedes cerrar la página; los trabajos continúan en el servidor. Al volver, abre «Mis streams».
 7. Descargar cada MP4 o el ZIP completo. «Eliminar» borra originales, transcripción y clips del trabajo.
 
@@ -58,58 +58,6 @@ Deja el valor vacío si no tienes un presupuesto confiable. El restante estimado
 ## Respaldo por cuota
 Con `AI_PROVIDER=gemini`, `AI_FALLBACK_PROVIDER=groq` y ambas claves, HTTP 429 persistente de Gemini activa Groq en el bloque pendiente y el resto del trabajo. Se conservan resultados completados. Consulta ACTUALIZAR-WINDOWS.md. Groq usa la API https://console.groq.com/docs/openai y JSON mode.
 
+## Recuperación a 0.4.0
 
-
-### 0.5.0 — Selección de contexto antes de la edición
-
-En modo IA se detectan candidatos con bloques solapados y luego se revisa cada
-candidato con hasta una duración máxima de conversación anterior y posterior.
-La segunda pasada elige segmentos completos y aporta citas del inicio y cierre.
-El motor comprueba que las citas existen, que los tiempos están dentro del tramo
-seleccionado y que se respetan las duraciones. No divide historias en partes iguales
-ni concatena candidatos solapados: conserva un clip completo y descarta el duplicado.
-El margen adicional se limita a los huecos entre intervenciones transcritas.
-No es detección acústica de silencio: un hueco puede contener música u otros sonidos.
-
-Si una idea completa supera la duración máxima o queda por debajo de la mínima,
-se descarta. La página muestra el resumen de revisión y permite consultar las citas
-por clip. Para relatos largos, aumenta la duración máxima (hasta 300 segundos) o
-amplía el tramo de origen en un nuevo trabajo. Los clips ya generados no se modifican.
-
-La revisión añade una solicitud de IA por candidato único, además de la detección,
-y puede aumentar tokens y tiempo de espera. Las respuestas válidas de ambas fases
-se guardan para reintentos. Una respuesta malformada no se reutiliza como aprobación.
-El respaldo Gemini → Groq y los contadores de uso se aplican a ambas fases.
-
-Esto todavía analiza la transcripción, no imágenes, gestos ni sonidos, y no añade
-subtítulos, música o montaje. La revisión de la IA puede equivocarse; las citas y
-las comprobaciones de límites no garantizan calidad narrativa. Antes de añadir
-edición automática, validar con grabaciones reales si los clips se entienden solos,
-conservan el remate y cumplen el criterio del usuario.
-
-
-
-### 0.5.1 — Recuperación ante HTTP 413 y respuestas inválidas
-
-- Las instrucciones de detección y revisión usan un solo esquema JSON por solicitud.
-- El transporte envía JSON compacto sin eliminar texto de la transcripción.
-- Una respuesta JSON inválida o incompleta se repite una vez por bloque, respetando
-  el intervalo del proveedor. Se admiten objetos completos envueltos en un bloque
-  Markdown JSON; no se reconstruyen respuestas truncadas ni se inventan campos.
-- Un HTTP 413 se distingue de errores de clave, permisos y cuota. La detección divide
-  el bloque por segmentos completos con solapamiento donde es posible. Conserva
-  todos los segmentos y guarda las respuestas válidas de los subbloques.
-- La revisión reduce únicamente contexto periférico, manteniendo el candidato y
-  sus intervenciones vecinas. Se rechaza una aprobación que llegue a un borde
-  recortado. Los resultados aprobados con menos contexto lo indican en la tarjeta.
-  Si ni esa ventana cabe, se descarta el candidato con un motivo explícito; no se
-  exporta una historia cortada. Si ni un segmento de detección cabe, el trabajo falla
-  con una explicación, conservando el avance. La subdivisión tiene profundidad
-  máxima de seis niveles y no intenta eludir los límites de cuota del proveedor.
-- Se conservan las claves de caché de 0.5.0 para reutilizar respuestas válidas en
-  trabajos fallidos. No cambia el modelo ni requiere modificar .env.
-
-Después de actualizar y reconstruir Docker, abrir el trabajo fallido en Mis streams
- y pulsar Reintentar. No hace falta volver a subir el video si el volumen sigue intacto.
-Las pruebas usan respuestas simuladas; verificar el caso concreto con la cuenta y
-el video del usuario sigue siendo necesario.
+Se restaura el código de 0.4.0 conservando el historial de Git. El puerto publicado es 127.0.0.1:18000 para evitar la reserva de Windows que bloquea 8000; el motor sigue escuchando en 8000 dentro del contenedor. Los volúmenes clips y models y el archivo local .env se conservan. Esta recuperación retira la revisión de contexto y la adaptación de solicitudes de IA de 0.5.x.
