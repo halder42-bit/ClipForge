@@ -45,6 +45,8 @@ class ServerRecoveryTests(unittest.TestCase):
                 self.assertEqual(error.exception.code,401)
                 config={'mode':'keywords','criterion':'les cuento','minimum':5,'maximum':10,'context':0,'language':'es'}
                 self.assertTrue(health['range_selection'])
+                self.assertTrue(health['context_review'])
+                self.assertTrue(health['retry'])
                 for start,end in [(-1,10),(5,5),(10,5),(0,43201)]:
                     with self.assertRaises(HTTPError) as error:
                         api('/jobs','POST',{**config,'range_start':start,'range_end':end})
@@ -154,6 +156,7 @@ class ServerRecoveryTests(unittest.TestCase):
                 proc.terminate();proc.communicate(timeout=5)
 
 if __name__=='__main__':unittest.main()
+
 
 
 

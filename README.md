@@ -57,3 +57,32 @@ Deja el valor vacío si no tienes un presupuesto confiable. El restante estimado
 
 ## Respaldo por cuota
 Con `AI_PROVIDER=gemini`, `AI_FALLBACK_PROVIDER=groq` y ambas claves, HTTP 429 persistente de Gemini activa Groq en el bloque pendiente y el resto del trabajo. Se conservan resultados completados. Consulta ACTUALIZAR-WINDOWS.md. Groq usa la API https://console.groq.com/docs/openai y JSON mode.
+
+
+
+### 0.5.0 — Selección de contexto antes de la edición
+
+En modo IA se detectan candidatos con bloques solapados y luego se revisa cada
+candidato con hasta una duración máxima de conversación anterior y posterior.
+La segunda pasada elige segmentos completos y aporta citas del inicio y cierre.
+El motor comprueba que las citas existen, que los tiempos están dentro del tramo
+seleccionado y que se respetan las duraciones. No divide historias en partes iguales
+ni concatena candidatos solapados: conserva un clip completo y descarta el duplicado.
+El margen adicional se limita a los huecos entre intervenciones transcritas.
+No es detección acústica de silencio: un hueco puede contener música u otros sonidos.
+
+Si una idea completa supera la duración máxima o queda por debajo de la mínima,
+se descarta. La página muestra el resumen de revisión y permite consultar las citas
+por clip. Para relatos largos, aumenta la duración máxima (hasta 300 segundos) o
+amplía el tramo de origen en un nuevo trabajo. Los clips ya generados no se modifican.
+
+La revisión añade una solicitud de IA por candidato único, además de la detección,
+y puede aumentar tokens y tiempo de espera. Las respuestas válidas de ambas fases
+se guardan para reintentos. Una respuesta malformada no se reutiliza como aprobación.
+El respaldo Gemini → Groq y los contadores de uso se aplican a ambas fases.
+
+Esto todavía analiza la transcripción, no imágenes, gestos ni sonidos, y no añade
+subtítulos, música o montaje. La revisión de la IA puede equivocarse; las citas y
+las comprobaciones de límites no garantizan calidad narrativa. Antes de añadir
+edición automática, validar con grabaciones reales si los clips se entienden solos,
+conservan el remate y cumplen el criterio del usuario.
