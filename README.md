@@ -10,7 +10,7 @@ Requisitos: Docker con Compose, disco para el archivo original más clips y ZIP,
 2. Sustituir `APP_TOKEN` por una clave aleatoria. Generar con `python -c "import secrets; print(secrets.token_urlsafe(32))"`.
 3. Para criterios con IA: configurar `AI_PROVIDER=gemini` y `GEMINI_API_KEY`. Ver ACTUALIZAR-WINDOWS.md para cuotas y actualización local. OpenAI sigue disponible si configuras explícitamente `AI_PROVIDER=openai` y su clave. Sin API funciona Palabras clave.
 4. Ejecutar `docker compose up --build -d` en la carpeta del proyecto.
-5. Abrir `http://localhost:18000`; en «Conexión del motor» usar esa dirección y el APP_TOKEN configurado.
+5. Abrir `http://localhost:8000`; en «Conexión del motor» usar esa dirección y el APP_TOKEN configurado.
 6. Seleccionar un video. La duración se detecta automáticamente. En «Editar» puedes reproducir y recorrer la línea de tiempo, arrastrar los extremos para marcar inicio y final, y guardar el tramo. Luego escribe el criterio, configura la duración de los clips y analiza. Una vez que el archivo esté subido, puedes cerrar la página; los trabajos continúan en el servidor. Al volver, abre «Mis streams».
 7. Descargar cada MP4 o el ZIP completo. «Eliminar» borra originales, transcripción y clips del trabajo.
 
@@ -60,4 +60,4 @@ Con `AI_PROVIDER=gemini`, `AI_FALLBACK_PROVIDER=groq` y ambas claves, HTTP 429 p
 
 ## Recuperación a 0.4.0
 
-Se restaura el código de 0.4.0 conservando el historial de Git. El puerto publicado es 127.0.0.1:18000 para evitar la reserva de Windows que bloquea 8000; el motor sigue escuchando en 8000 dentro del contenedor. Los volúmenes clips y models y el archivo local .env se conservan. Esta recuperación retira la revisión de contexto y la adaptación de solicitudes de IA de 0.5.x.
+Se restaura el código de 0.4.0 conservando el historial de Git. El puerto publicado vuelve a ser 127.0.0.1:8000; el motor también escucha en 8000 dentro del contenedor. Windows debe tener disponible ese puerto para que Docker pueda arrancar. Los volúmenes clips y models y el archivo local .env se conservan. Esta recuperación retira la revisión de contexto y la adaptación de solicitudes de IA de 0.5.x.
