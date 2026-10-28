@@ -450,13 +450,14 @@ def safe_detail(exc):
 
 
 def export_clip(source, target, start, end):
-    # Normalize each stream's timestamps independently. Some MPEG captures start
-    # the video track seconds after audio; without this, MP4 playback can hold the
-    # first video frame while audio is already playing.
-    run(['ffmpeg','-nostdin','-v','error','-y','-ss',str(start),'-i',str(source),'-t',str(end-start),
+    # Decode before cutting so MPEG/TS keyframe seeking cannot drop the first
+    # part of one track. Output seeking uses one shared cut origin for both.
+    # Never reset STARTPTS independently: that erases genuine A/V offsets.
+    # Preserve audio timestamps and fill leading gaps with silence.
+    run(['ffmpeg','-nostdin','-v','error','-y','-i',str(source),'-ss',str(start),'-t',str(end-start),
          '-map','0:v:0','-map','0:a:0?',
-         '-vf','setpts=PTS-STARTPTS,scale=trunc(iw/2)*2:trunc(ih/2)*2',
-         '-af','asetpts=PTS-STARTPTS',
+         '-vf','scale=trunc(iw/2)*2:trunc(ih/2)*2',
+         '-af','aresample=async=1:first_pts=0',
          '-pix_fmt','yuv420p','-c:v','libx264','-threads','2','-preset','veryfast','-crf','21',
          '-c:a','aac','-b:a','160k','-movflags','+faststart',str(target)])
 
@@ -544,5 +545,6 @@ def process(folder, config, update):
         with zipfile.ZipFile(folder/'clips.zip','w',compression=zipfile.ZIP_STORED,allowZip64=True) as z:
             for c in clips: z.write(folder/c['file'],c['file'])
     update(status='complete',stage='complete',progress=100,message='Clips listos' if clips else 'No se encontraron coincidencias. Prueba otro criterio.',clips=clips)
+
 
 

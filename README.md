@@ -61,3 +61,9 @@ Con `AI_PROVIDER=gemini`, `AI_FALLBACK_PROVIDER=groq` y ambas claves, HTTP 429 p
 ## Recuperación a 0.4.0
 
 Se restaura el código de 0.4.0 conservando el historial de Git. El puerto publicado vuelve a ser 127.0.0.1:8000; el motor también escucha en 8000 dentro del contenedor. Windows debe tener disponible ese puerto para que Docker pueda arrancar. Los volúmenes clips y models y el archivo local .env se conservan. Esta recuperación retira la revisión de contexto y la adaptación de solicitudes de IA de 0.5.x.
+
+## Corrección de sincronización (0.4.1)
+
+La exportación conserva una referencia temporal común entre audio y video y rellena los huecos iniciales de audio con silencio. Se elimina el reinicio independiente de timestamps de ambas pistas. El corte se realiza después de decodificar para evitar saltos imprecisos en MPEG/TS; los clips situados muy adelante en streams largos pueden tardar más en exportarse. Si faltan fotogramas al inicio del original, el reproductor puede mostrar una imagen fija durante ese intervalo: no se adelanta el video para ocultarlo, pues rompería la sincronía.
+
+Los MP4 y ZIP ya generados no cambian; hay que generar de nuevo los clips afectados. Se mantienen localhost:8000, los volúmenes y la selección de clips de 0.4.0. Validación: 39 pruebas del motor, incluidas cuatro pruebas FFmpeg con un cambio visual y un tono simultáneos (pistas alineadas, video retrasado, audio retrasado y recorte intermedio), más comprobaciones de interfaz. Dos casos reproducen el fallo con el exportador anterior. Pendiente validar el video real del usuario.

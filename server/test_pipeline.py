@@ -29,9 +29,10 @@ class PipelineTests(unittest.TestCase):
             self.assertTrue(any(s['codec_name']=='aac' for s in data['streams']))
 
 
-    def test_z_export_normalizes_delayed_video_start(self):
+    def test_z_export_pads_delayed_video_start(self):
         # Regression: a capture can have audio at t=0 while its video stream starts
-        # several seconds later. The exported clip must start both streams at t=0.
+        # several seconds later. Pad the missing leading frames, preserving event
+        # timing (asserted independently in test_sync.py), rather than shifting video.
         with tempfile.TemporaryDirectory() as d:
             p = Path(d); source = p/'delayed-video.ts'; target = p/'clip.mp4'
             subprocess.run([
@@ -57,3 +58,4 @@ class PipelineTests(unittest.TestCase):
             self.assertLessEqual(float(audio['start_time']), 0.1)
 
 if __name__=='__main__':unittest.main()
+
