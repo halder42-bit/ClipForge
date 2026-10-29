@@ -4,7 +4,9 @@ from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse,parse_qs
-from pipeline import process, ai_provider, ai_ready, fallback_ready, error_message, safe_detail, usage_snapshot, processing_range
+from pipeline import process, ai_provider, ai_ready, fallback_ready, provider_chain, provider_ready, provider_model, DEFAULT_MODELS, error_message, safe_detail, usage_snapshot, processing_range
+
+from imports import canonical_url, download_video, run_bounded, Cancelled
 
 VERSION=(Path(__file__).resolve().parent.parent/'VERSION').read_text(encoding='utf8').strip()
 
@@ -14,6 +16,7 @@ TOKEN=os.environ.get('APP_TOKEN','')
 if len(TOKEN)<24: raise RuntimeError('Define APP_TOKEN con al menos 24 caracteres aleatorios.')
 ORIGINS=[s.strip() for s in os.environ.get('ALLOWED_ORIGINS','http://localhost:8000').split(',')]
 LOCK=threading.RLock(); POOL=ThreadPoolExecutor(max_workers=1); PREVIEW_POOL=ThreadPoolExecutor(max_workers=1)
+PREVIEW_CANCEL={}
 MAX_BYTES=int(os.environ.get('MAX_UPLOAD_GB','20'))*1024**3
 
 
@@ -28,13 +31,15 @@ def save_preview(folder, **changes):
         return data
 
 
-def prepare_preview(folder):
+def prepare_preview(folder, cancel=None):
     """Detect the real duration and create a browser-compatible seekable proxy."""
+    cancel=cancel or PREVIEW_CANCEL.setdefault(folder.name,threading.Event())
     try:
+        if cancel.is_set():raise Cancelled()
         save_preview(folder,status='probing',message='Detectando la duración real del archivo…',progress=5)
         source=folder/'source.video'
         probe=subprocess.run([
-            'ffprobe','-v','error','-show_entries','format=duration:stream=codec_type,duration',
+            'ffprobe','-v','error','-show_entries','format=duration:stream=codec_type,codec_name,duration',
             '-of','json',str(source)
         ],check=True,capture_output=True,text=True,timeout=180)
         media=json.loads(probe.stdout or '{}')
@@ -56,20 +61,42 @@ def prepare_preview(folder):
         if not 1<=duration<=43200:raise ValueError('La duración del archivo debe ser de hasta 12 horas.')
         save_preview(folder,status='converting',duration=duration,message='Preparando una vista previa compatible para reproducir y buscar en la línea de tiempo…',progress=10)
         target=folder/'preview.part.mp4'
-        subprocess.run([
-            'ffmpeg','-nostdin','-hide_banner','-loglevel','error','-y','-i',str(source),
-            '-map','0:v:0','-map','0:a:0?','-vf',"scale=w='min(960,iw)':h=-2",
-            '-c:v','libx264','-preset','ultrafast','-crf','30','-pix_fmt','yuv420p',
-            '-c:a','aac','-b:a','96k','-ac','2','-movflags','+faststart','-f','mp4',str(target)
-        ],check=True,capture_output=True,text=True,timeout=21600)
+        video=next(s for s in streams if s.get('codec_type')=='video')
+        audio=[s for s in streams if s.get('codec_type')=='audio']
+        compatible=video.get('codec_name')=='h264' and all(s.get('codec_name')=='aac' for s in audio)
+        encoding=['-c','copy'] if compatible else ['-vf',"scale=w='min(960,iw)':h=-2",'-c:v','libx264','-preset','ultrafast','-crf','30','-pix_fmt','yuv420p','-c:a','aac','-b:a','96k','-ac','2']
+        run_bounded(['ffmpeg','-nostdin','-hide_banner','-loglevel','error','-y','-i',str(source),
+            '-map','0:v:0','-map','0:a:0?',*encoding,'-movflags','+faststart','-f','mp4',str(target)],
+            folder,cancel,21600,MAX_BYTES*2+64*1024**2)
         target.replace(folder/'preview.mp4')
         save_preview(folder,status='ready',duration=duration,message='Vista previa lista. La duración se detectó automáticamente.',progress=100)
+    except Cancelled:
+        return
     except Exception as exc:
         (folder/'preview.part.mp4').unlink(missing_ok=True)
         detail=str(exc)
         if isinstance(exc,subprocess.CalledProcessError):
             detail=(exc.stderr or str(exc))[-1200:]
-        save_preview(folder,status='failed',message='No se pudo preparar la vista previa. '+detail[:1200],progress=0)
+        if folder.exists() and not cancel.is_set():save_preview(folder,status='failed',message='No se pudo preparar la vista previa. '+detail[:1200],progress=0)
+    finally:
+        with LOCK:
+            if cancel.is_set():shutil.rmtree(folder,ignore_errors=True)
+            PREVIEW_CANCEL.pop(folder.name,None)
+
+
+def import_work(folder,url,cancel):
+    try:
+        download_video(url,folder,cancel,MAX_BYTES,lambda **kw:save_preview(folder,**kw))
+        prepare_preview(folder,cancel)
+    except Cancelled:pass
+    except Exception as exc:
+        if folder.exists() and not cancel.is_set():
+            for p in folder.glob('download.*'):p.unlink(missing_ok=True)
+            save_preview(folder,status='failed',progress=0,message=safe_detail(exc)[:1200])
+    finally:
+        with LOCK:
+            if cancel.is_set():shutil.rmtree(folder,ignore_errors=True)
+            PREVIEW_CANCEL.pop(folder.name,None)
 
 
 def save(folder, **changes):
@@ -86,7 +113,7 @@ for path in ROOT.glob('*/job.json'):
 for meta in PREVIEW_ROOT.glob('*/preview.json'):
     try:
         state=json.loads(meta.read_text(encoding='utf8'))
-        if state.get('status') in ('uploading','probing','converting'):
+        if state.get('status') in ('uploading','downloading','probing','converting'):
             save_preview(meta.parent,status='failed',message='El motor se reinició mientras preparaba la vista previa. Abre Editar para volver a intentarlo.',progress=0)
     except (OSError,ValueError):
         shutil.rmtree(meta.parent,ignore_errors=True)
@@ -155,7 +182,7 @@ class Handler(BaseHTTPRequestHandler):
             file=Path(__file__).parent.parent/'dist'/('index.html' if path=='/' else path[1:])
             body=file.read_bytes(); self.send_response(200); self.send_header('Content-Type',{'/':'text/html','/app.js':'text/javascript','/theme.js':'text/javascript','/style.css':'text/css','/clipforge-source.zip':'application/zip'}[path]); self.send_header('Content-Length',str(len(body))); self.end_headers(); self.wfile.write(body); return
         if not self.authorized(): return
-        if path=='/health':return self.reply({'ok':True,'version':VERSION,'range_selection':True,'semantic':ai_ready(),'provider':ai_provider(),'fallback':'groq' if fallback_ready() else None,'max_bytes':MAX_BYTES})
+        if path=='/health':return self.reply({'ok':True,'version':VERSION,'range_selection':True,'semantic':ai_ready(),'provider':ai_provider(),'fallback':','.join(provider_chain()[1:]) or None,'fallbacks':provider_chain()[1:],'url_import':True,'providers':{p:{'configured':provider_ready(p),'model':provider_model(p)} for p in DEFAULT_MODELS},'max_bytes':MAX_BYTES})
         if path=='/usage':return self.reply(usage_snapshot())
         pm=re.fullmatch(r'/previews/([a-f0-9]{32})',path)
         if pm:
@@ -211,29 +238,37 @@ class Handler(BaseHTTPRequestHandler):
                 if not (folder/'source.video').exists():return self.reply({'error':'La subida no se completó. Elimina este trabajo y vuelve a subir el video.'},400)
                 if any(json.loads(f.read_text())['status'] in ('uploading','queued','running') for f in ROOT.glob('*/job.json')):
                     return self.reply({'error':'Ya hay un trabajo activo. Espera a que termine.'},409)
+                if any(json.loads(f.read_text()).get('status') in ('downloading','probing','converting') for f in PREVIEW_ROOT.glob('*/preview.json')):
+                    return self.reply({'error':'Espera a que termine la importación.'},409)
                 if job['config']['mode']=='semantic' and not ai_ready():return self.reply({'error':'Configura la clave de IA en .env y reinicia el motor.'},400)
                 save(folder,status='queued',message='Reintentando desde el avance guardado',error_detail='',progress=0)
                 POOL.submit(work,folder,job['config'])
             return self.reply({'ok':True})
-        if path=='/previews':
+        if path in ('/previews','/imports'):
             try:
                 length=int(self.headers.get('Content-Length','0'))
                 if not 0<length<=16000:raise ValueError('Solicitud inválida.')
                 payload=json.loads(self.rfile.read(length))
+                url=canonical_url(payload.get('url')) if path=='/imports' else None
                 name=str(payload.get('name','Stream'))[:200]
                 if any(json.loads(f.read_text())['status'] in ('uploading','queued','running') for f in ROOT.glob('*/job.json')):
                     raise ValueError('Espera a que termine el procesamiento activo antes de preparar otra vista previa.')
                 with LOCK:
+                    if any(json.loads(f.read_text())['status'] in ('uploading','queued','running') for f in ROOT.glob('*/job.json')):
+                        raise ValueError('Espera a que termine el trabajo activo.')
                     now=time.time()
                     for old in PREVIEW_ROOT.iterdir():
                         meta=old/'preview.json'
                         try:created=float(json.loads(meta.read_text(encoding='utf8')).get('created',0))
                         except Exception:created=0
-                        if now-created>43200:shutil.rmtree(old,ignore_errors=True)
-                    if any(json.loads(f.read_text(encoding='utf8')).get('status') in ('uploading','probing','converting') for f in PREVIEW_ROOT.glob('*/preview.json')):
+                        if now-created>43200 and old.name not in PREVIEW_CANCEL:shutil.rmtree(old,ignore_errors=True)
+                    if any(json.loads(f.read_text(encoding='utf8')).get('status') in ('uploading','downloading','probing','converting') for f in PREVIEW_ROOT.glob('*/preview.json')):
                         raise ValueError('Ya hay una vista previa preparándose. Espera a que termine.')
                     ident=secrets.token_hex(16); folder=PREVIEW_ROOT/ident; folder.mkdir()
-                    state=save_preview(folder,id=ident,name=name,created=now,status='uploading',progress=0,message='Esperando el archivo de video.')
+                    state=save_preview(folder,id=ident,name=name,created=now,status='downloading' if url else 'uploading',progress=0,message='Consultando enlace…' if url else 'Esperando el archivo de video.')
+                    if url:
+                        cancel=threading.Event();PREVIEW_CANCEL[ident]=cancel
+                        PREVIEW_POOL.submit(import_work,folder,url,cancel)
                 return self.reply(state,201)
             except (ValueError,KeyError,TypeError) as e:return self.reply({'error':str(e)},400)
         if path!='/jobs':return self.reply({'error':'No encontrado'},404)
@@ -251,6 +286,8 @@ class Handler(BaseHTTPRequestHandler):
             with LOCK:
                 if any(json.loads(f.read_text())['status'] in ('uploading','queued','running') for f in ROOT.glob('*/job.json')):
                     raise ValueError('Ya hay un stream en proceso. Espera a que termine.')
+                if any(json.loads(f.read_text()).get('status') in ('downloading','probing','converting') for f in PREVIEW_ROOT.glob('*/preview.json')):
+                    raise ValueError('Espera a que termine la importación o cancélala antes de analizar.')
                 preview_id=str(c.get('preview_id','')).strip()
                 preview_folder=PREVIEW_ROOT/preview_id if re.fullmatch(r'[a-f0-9]{32}',preview_id) else None
                 preview_state=None
@@ -297,7 +334,8 @@ class Handler(BaseHTTPRequestHandler):
                         f.write(chunk);remaining-=len(chunk)
                 (folder/'source.part').replace(folder/'source.video')
                 save_preview(folder,status='probing',message='Video recibido. Detectando la duración real y preparando la vista previa…',progress=1)
-                PREVIEW_POOL.submit(prepare_preview,folder)
+                cancel=threading.Event();PREVIEW_CANCEL[folder.name]=cancel
+                PREVIEW_POOL.submit(prepare_preview,folder,cancel)
                 return self.reply({'ok':True,'status':'probing'},202)
             except Exception as e:
                 (folder/'source.part').unlink(missing_ok=True)
@@ -362,7 +400,11 @@ class Handler(BaseHTTPRequestHandler):
             folder=PREVIEW_ROOT/pm[1]
             if not folder.is_dir():return self.reply({'error':'Vista previa no encontrada.'},404)
             with LOCK:
-                shutil.rmtree(folder,ignore_errors=True)
+                cancel=PREVIEW_CANCEL.get(folder.name)
+                if cancel:
+                    cancel.set()
+                    save_preview(folder,status='cancelled',message='Importación cancelada.')
+                else:shutil.rmtree(folder,ignore_errors=True)
             return self.reply({'ok':True})
         m=re.fullmatch(r'/jobs/([a-f0-9]{32})',path)
         if not m or not (ROOT/m[1]/'job.json').exists():return self.reply({'error':'No encontrado'},404)

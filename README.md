@@ -1,5 +1,7 @@
 # ClipForge — Stream Studio
 
+Versión 0.6.0: archivo local o enlace de YouTube/Twitch/Kick; respaldos encadenados. **Configuración paso a paso: [CONFIGURAR-0.6.0.md](CONFIGURAR-0.6.0.md)**.
+
 MVP privado de un solo usuario para subir streams, seleccionar momentos por voz y exportar MP4 y un ZIP con todos los clips. La interfaz publicada necesita un motor independiente: el hosting de la interfaz no ejecuta FFmpeg ni Whisper. No hay resultados de demostración presentados como reales.
 
 ## Activación en tu computador
@@ -28,7 +30,7 @@ La web guarda la dirección del motor en localStorage, y APP_TOKEN solo en sessi
 
 FFmpeg extrae audio mono en bloques de 5 minutos. Faster Whisper transcribe con marcas de tiempo. El modo palabras encuentra términos/frases separados por comas, sin distinguir mayúsculas o tildes. El modo IA recorre ventanas solapadas de 5 minutos y solicita todos los momentos coincidentes en cada ventana. Se valida que las marcas estén dentro del contenido recibido, se agrega contexto, se unen solapamientos y se dividen intervalos demasiado largos. La duración mínima es objetivo: un último tramo o un video más corto puede producir clips menores. No se aplica top-N. Todos los intervalos seleccionados se exportan con H.264/AAC conservando encuadre y resolución, y se empaquetan sin recomprimir en ZIP.
 
-No se puede garantizar detectar todos los momentos relevantes: la transcripción y el juicio semántico pueden equivocarse. El análisis es de voz, no visual ni de chat. No incluye importación por URL, subtítulos incrustados, reencuadre vertical ni edición manual de intervalos. Límite inicial: 12 horas, 20 GB, un trabajo a la vez. Una interrupción del servidor marca el trabajo incompleto como fallido; se puede reintentar si la subida se completó. El modelo Whisper se descarga la primera vez. El progreso se actualiza por segmento. Se guardan bloques de transcripción y respuestas de IA para reintentar.
+No se puede garantizar detectar todos los momentos relevantes: la transcripción y el juicio semántico pueden equivocarse. El análisis es de voz, no visual ni de chat. No incluye subtítulos incrustados, reencuadre vertical ni edición manual de intervalos. Límite inicial: 12 horas, 20 GB, un trabajo a la vez. Una interrupción del servidor marca el trabajo incompleto como fallido; se puede reintentar si la subida se completó. El modelo Whisper se descarga la primera vez. El progreso se actualiza por segmento. Se guardan bloques de transcripción y respuestas de IA para reintentar.
 
 ## Operación
 
@@ -36,7 +38,7 @@ No se puede garantizar detectar todos los momentos relevantes: la transcripción
 
 ## Validación
 
-26 pruebas automatizadas: frases, intervalos, recorte H.264/AAC real, peticiones Gemini y Groq simuladas, cambio por cuota, continuidad con cachés de ambos proveedores, cuota 429 con reintentos acotados, caché de selección, ocultación de claves, errores y recuperación por HTTP hasta descargar el ZIP. GitHub Actions verifica sintaxis de Python y JavaScript y ejecuta las pruebas automatizadas. No se ha ejecutado transcripción real ni llamada real a Gemini/Groq (requiere tus claves), ni el actualizador bajo Windows/Docker. No hubo verificación visual en navegador disponible en esta sesión. Prueba un video corto después de actualizar tu PC.
+Pruebas automatizadas: frases, intervalos, recorte H.264/AAC real, peticiones Gemini y Groq simuladas, cambio por cuota, continuidad con cachés de ambos proveedores, cuota 429 con reintentos acotados, caché de selección, ocultación de claves, errores y recuperación por HTTP hasta descargar el ZIP. GitHub Actions verifica sintaxis de Python y JavaScript y ejecuta las pruebas automatizadas. No se ha ejecutado transcripción real ni llamada real a Gemini/Groq (requiere tus claves), ni el actualizador bajo Windows/Docker. No hubo verificación visual en navegador disponible en esta sesión. Prueba un video corto después de actualizar tu PC.
 
 Actualización Windows: después de instalar una vez el hook local `post-merge` con `instalar-git-pull-auto.ps1`, abre Docker Desktop y ejecuta `git pull` en la carpeta original. El hook reconstruye el motor con `docker compose up -d --build`. No actualices durante un procesamiento. Si el hook no está instalado, sigue **ACTUALIZAR-WINDOWS.md**.
 
@@ -44,7 +46,7 @@ Fuentes técnicas: https://ai.google.dev/api/generate-content y https://github.c
 
 ## Consumo de tokens IA (0.3.2)
 
-La web consulta `/usage` y muestra tokens de entrada/salida, total de tokens y solicitudes que el motor registra a partir de la metadata de respuestas de Gemini y Groq. El consumo del día usa fecha UTC y se guarda en el volumen `clips`; cada trabajo también conserva su consumo acumulado, visible mientras se procesa.
+La web consulta `/usage` y muestra tokens de entrada/salida, total de tokens y solicitudes que el motor registra a partir de la metadata de respuestas de Gemini, Groq, Mistral, Cloudflare y OpenRouter. El consumo del día usa fecha UTC y se guarda en el volumen `clips`; cada trabajo también conserva su consumo acumulado, visible mientras se procesa.
 
 Los proveedores no garantizan un endpoint que devuelva el saldo diario gratuito en tokens. Cuando la respuesta incluye encabezados de rate limit, ClipForge los muestra como tokens restantes de esa ventana; no deben confundirse con la cuota diaria. Para mostrar un restante estimado, configura en el archivo local `.env` un presupuesto propio basado en la cuota que ves en la consola del proveedor:
 
@@ -67,3 +69,20 @@ Se restaura el código de 0.4.0 conservando el historial de Git. El puerto publi
 La exportación conserva una referencia temporal común entre audio y video y rellena los huecos iniciales de audio con silencio. Se elimina el reinicio independiente de timestamps de ambas pistas. El corte se realiza después de decodificar para evitar saltos imprecisos en MPEG/TS; los clips situados muy adelante en streams largos pueden tardar más en exportarse. Si faltan fotogramas al inicio del original, el reproductor puede mostrar una imagen fija durante ese intervalo: no se adelanta el video para ocultarlo, pues rompería la sincronía.
 
 Los MP4 y ZIP ya generados no cambian; hay que generar de nuevo los clips afectados. Se mantienen localhost:8000, los volúmenes y la selección de clips de 0.4.0. Validación: 39 pruebas del motor, incluidas cuatro pruebas FFmpeg con un cambio visual y un tono simultáneos (pistas alineadas, video retrasado, audio retrasado y recorte intermedio), más comprobaciones de interfaz. Dos casos reproducen el fallo con el exportador anterior. Pendiente validar el video real del usuario.
+
+
+## Enlaces de videos guardados (0.6.0)
+
+En «Añade tu stream» elige «Subir archivo» o «Pegar enlace». La importación utiliza yt-dlp con Node, EJS y transporte curl-cffi para Kick incluidos en Docker; no requiere una API de descarga de pago. Admite un video público por vez, hasta 12 horas, descarga máxima 1080p y límite de espacio MAX_UPLOAD_GB (incluye temporales de descarga/mezcla). El archivo local conserva su resolución original. No admite canales, directos en curso, listas completas, cookies, contenido privado, DRM o acceso de pago. Algunas plataformas bloquean descargas incluso de videos públicos: usa el archivo si ocurre.
+
+Primero se descarga el video completo en el motor; luego «Editar» permite seleccionar el tramo. No es descarga de un tramo remoto. La vista previa de H.264/AAC se prepara por remux sin recodificar; otros formatos requieren conversión. Reserva espacio para original + vista previa + clips/ZIP. El progreso identifica la etapa; la descarga no muestra un porcentaje ficticio. Puedes cancelar mientras importa. Al cerrar/reabrir la web y reconectar al mismo motor se recupera la importación pendiente en ese navegador; un reinicio de Docker interrumpe la descarga y hay que importar otra vez.
+
+Los endpoints /imports y /previews requieren APP_TOKEN. Solo se aceptan hosts y rutas de videos conocidos; los parámetros adicionales se descartan. Tiempo máximo de descarga: 6 horas. El worker detiene procesos descendientes al cancelar y limpia sus temporales. Los enlaces firmados de reproducción caducan en una hora.
+
+## Respaldos múltiples (0.6.0)
+
+AI_FALLBACK_PROVIDERS=groq,mistral,cloudflare,openrouter reemplaza la antigua variable singular, que sigue funcionando si no defines la plural. Con Gemini principal se usa ese orden; no se consulta un respaldo mientras el anterior responde correctamente. Cuota agotada o indisponibilidad temporal activa el siguiente en el mismo bloque; no se vuelve al principal hasta otra ejecución. Claves ausentes se omiten; errores de autenticación, configuración o respuesta inválida se muestran y no se ocultan cambiando de proveedor. Bloques demasiado grandes se dividen (HTTP 413), conservando cachés ya completados.
+
+OpenRouter solo admite openrouter/free o modelos terminados en :free y solicita precio máximo cero. Mistral y Cloudflare requieren cuentas en plan gratuito para evitar cargos: ClipForge no puede consultar ni controlar su facturación. No agrega saldo ni activa planes. Si todos se agotan, el trabajo falla conservando avance y se puede reintentar. Los respaldos reciben criterio y transcripción, no el archivo completo de video. No añaden análisis de gestos, audio ambiental ni edición automática.
+
+Validación de 0.6.0: pruebas de transportes IA simulados, cuota y continuidad, importación HTTP con descarga simulada y procesamiento FFmpeg real, validación de URLs, cancelación, límites de procesos/disco y contratos del frontend. Pruebas físicas de sincronización audio/video conservadas. Las claves reales, los enlaces de tus plataformas y la construcción en Docker Desktop se deben verificar en tu equipo; no se dan por probados por las simulaciones.

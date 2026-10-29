@@ -3,7 +3,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('nod
 const nodes=new Map(),preferences=new Map();
 function node(){return {focus(){},setPointerCapture(id){this.pointer=id;},hasPointerCapture(id){return this.pointer===id;},releasePointerCapture(){this.pointer=null;},getBoundingClientRect(){return {left:100,width:600};},children:[],isConnected:true,value:'',textContent:'',dataset:{},style:{},classList:{add(){},remove(){},toggle(){},contains(){return false;}},querySelector(){return node();},addEventListener(){},append(...items){this.children.push(...items);},replaceChildren(){this.children=[];},setAttribute(k,v){this[k]=v;},showModal(){this.open=true;},close(){this.open=false;},pause(){},load(){},removeAttribute(){}};}
 const get=id=>{if(!nodes.has(id))nodes.set(id,node());return nodes.get(id);};
-const context={document:{documentElement:node(),getElementById:get,querySelector:()=>node(),querySelectorAll:()=>[],createElement:()=>node()},localStorage:{getItem(k){return preferences.get(k)||null;},setItem(k,v){preferences.set(k,v);},removeItem(k){preferences.delete(k);}},sessionStorage:{getItem(){return null;},setItem(){}},location:{hostname:'clipforge-online.navypoppy512.chatgpt.site',origin:'https://clipforge-online.navypoppy512.chatgpt.site'},window:{addEventListener(){}},URL,AbortController,TypeError,console,setInterval(){},clearTimeout(){},setTimeout(fn,ms){context.lastDelay=ms;return 1;},fetch:async()=>{throw new TypeError('network');}};
+const context={document:{documentElement:node(),getElementById:get,querySelector:()=>node(),querySelectorAll:()=>[],createElement:()=>node()},localStorage:{getItem(k){return preferences.get(k)||null;},setItem(k,v){preferences.set(k,v);},removeItem(k){preferences.delete(k);}},sessionStorage:{getItem(){return null;},setItem(){}},Blob,location:{hostname:'clipforge-online.navypoppy512.chatgpt.site',origin:'https://clipforge-online.navypoppy512.chatgpt.site'},window:{addEventListener(){}},URL,AbortController,TypeError,console,setInterval(){},clearTimeout(){},setTimeout(fn,ms){context.lastDelay=ms;return 1;},fetch:async()=>{throw new TypeError('network');}};
 vm.createContext(context);vm.runInContext(fs.readFileSync('dist/theme.js','utf8'),context);vm.runInContext(fs.readFileSync('dist/app.js','utf8'),context);
 async function run(code){return vm.runInContext(code,context);}
 (async()=>{
@@ -139,6 +139,35 @@ async function run(code){return vm.runInContext(code,context);}
    return {ok:true,json:async()=>({id:'drag-job'})};
  };
  await run("upload=async()=>{}");await get('analyze').onclick();assert.equal(await run('active'),'drag-job');
+ // Link import uses a server preview; analyzing never sends a file PUT.
+ await run("previewPreparing=false;uploading=false;previewUploadId=null;previewReady=false;health.url_import=true;switchSource('link')");
+ get('streamUrl').value='https://youtu.be/BaW_jenozKc';let linkCalls=[];
+ context.fetch=async(url,options)=>{
+   linkCalls.push([url,options.method]);
+   if(url.endsWith('/imports'))return {ok:true,json:async()=>({id:'abcdefabcdefabcdefabcdefabcdefab',status:'downloading'})};
+   return {ok:true,json:async()=>({id:'abcdefabcdefabcdefabcdefabcdefab',status:'ready',name:'From YouTube',duration:7200,preview_url:'/signed-preview'})};
+ };
+ await get('importLink').onclick();
+ assert.equal(await run('remoteSource.name'),'From YouTube');assert.equal(await run('previewReady'),true);
+ assert.equal(preferences.has('clipforge-import'),true);
+ await run("trimPreviewAvailable=true;trimRange={start:5400,end:7200}");
+ context.fetch=async(url,options)=>{
+   assert.equal(options.method,'POST');assert.ok(url.endsWith('/jobs'));
+   const body=JSON.parse(options.body);assert.equal(body.preview_id,'abcdefabcdefabcdefabcdefabcdefab');assert.equal(body.name,'From YouTube');assert.equal(body.range_start,5400);
+   return {ok:true,json:async()=>({id:'link-job'})};
+ };
+ await get('analyze').onclick();assert.equal(await run('active'),'link-job');assert.equal(await run('remoteSource'),null);assert.equal(preferences.has('clipforge-import'),false);
+ // A disconnected poll is resumable rather than starting another download.
+ await run("previewUploadId='abcdefabcdefabcdefabcdefabcdefab';previewReady=false;rememberImport(previewUploadId)");
+ context.fetch=async()=>{throw new TypeError('offline');};
+ await run('watchImport(previewUploadId,++importGeneration)');
+ assert.equal(get('importLink').textContent,'Continuar importación');assert.equal(preferences.has('clipforge-import'),true);
+ context.fetch=async(url,options)=>{assert.equal(options.method,'DELETE');return {ok:true,json:async()=>({ok:true})};};
+ await get('cancelImport').onclick();assert.equal(await run('previewUploadId'),null);assert.equal(preferences.has('clipforge-import'),false);assert.equal(await run('previewPreparing'),false);
+ // Server rejection shows an actionable error and releases controls.
+ context.fetch=async()=>({ok:false,status:400,json:async()=>({error:'Enlace no compatible'})});
+ await get('importLink').onclick();assert.equal(get('importStatus').textContent,'Enlace no compatible');assert.equal(get('importLink').disabled,false);
+ await run("switchSource('file')");assert.equal(await run('sourceMode'),'file');
  console.log('Frontend contract checks passed: deletion, marker drags, preview seeking, cancellation and API bounds');
 })().catch(e=>{console.error(e);process.exitCode=1;});
 

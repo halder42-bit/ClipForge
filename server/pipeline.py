@@ -6,7 +6,7 @@ from pathlib import Path
 from datetime import datetime, timezone
 
 _USAGE_LOCK = threading.RLock()
-_USAGE_PROVIDERS = ('gemini', 'groq')
+_USAGE_PROVIDERS = ('gemini', 'groq', 'mistral', 'cloudflare', 'openrouter', 'openai')
 
 def _empty_provider_usage():
     return {'requests': 0, 'prompt_tokens': 0, 'completion_tokens': 0, 'total_tokens': 0,
@@ -205,19 +205,58 @@ class FallbackRequired(ProcessingError):
     """Primary provider failed transiently after bounded retries; try fallback."""
 
 
-def fallback_ready():
-    return (ai_provider() == 'gemini' and os.environ.get('AI_FALLBACK_PROVIDER', '').strip().lower() == 'groq'
-            and bool(os.environ.get('GROQ_API_KEY', '').strip()))
+DEFAULT_MODELS = {
+    'gemini':'gemini-2.5-flash', 'groq':'openai/gpt-oss-120b',
+    'mistral':'mistral-small-latest',
+    'cloudflare':'@cf/mistralai/mistral-small-3.1-24b-instruct',
+    'openrouter':'openrouter/free', 'openai':'gpt-4.1-mini',
+}
 
 
 def ai_provider():
     return os.environ.get('AI_PROVIDER', '').strip().lower() or ('gemini' if os.environ.get('GEMINI_API_KEY') else 'openai')
 
 
+def provider_ready(provider):
+    if provider not in DEFAULT_MODELS: return False
+    key = 'CLOUDFLARE_API_TOKEN' if provider=='cloudflare' else provider.upper()+'_API_KEY'
+    return bool(os.environ.get(key, '').strip() and
+                (provider!='cloudflare' or os.environ.get('CLOUDFLARE_ACCOUNT_ID','').strip()))
+
+
+def provider_model(provider):
+    return os.environ.get(provider.upper()+'_MODEL', DEFAULT_MODELS[provider]).strip()
+
+
+def provider_chain():
+    # The plural setting takes precedence; preserve old single-backup setups.
+    fallback = os.environ.get('AI_FALLBACK_PROVIDERS', os.environ.get('AI_FALLBACK_PROVIDER', 'groq,mistral,cloudflare,openrouter'))
+    ordered = [ai_provider()] + [p.strip().lower() for p in fallback.split(',') if p.strip()]
+    return list(dict.fromkeys(p for p in ordered if provider_ready(p)))
+
+
+def fallback_ready():
+    return len(provider_chain()) > 1
+
+
 def ai_ready():
-    provider = ai_provider()
-    key = {'gemini':'GEMINI_API_KEY','groq':'GROQ_API_KEY','openai':'OPENAI_API_KEY'}.get(provider)
-    return bool(key and os.environ.get(key, '').strip())
+    return provider_ready(ai_provider())
+
+
+def validate_provider(provider):
+    model=provider_model(provider)
+    if provider=='openrouter' and model!='openrouter/free' and not model.endswith(':free'):
+        raise ProcessingError('OPENROUTER_MODEL debe ser openrouter/free o terminar en :free. No se permiten modelos de pago en este respaldo.')
+    if provider=='cloudflare':
+        if not re.fullmatch(r'[a-fA-F0-9]{32}', os.environ.get('CLOUDFLARE_ACCOUNT_ID','').strip()):
+            raise ProcessingError('CLOUDFLARE_ACCOUNT_ID debe ser el ID de cuenta de 32 caracteres.')
+        if model not in ('@cf/mistralai/mistral-small-3.1-24b-instruct','@cf/meta/llama-3.1-8b-instruct'):
+            raise ProcessingError('CLOUDFLARE_MODEL no está en la lista de modelos admitidos con cuota gratuita.')
+    if not model: raise ProcessingError('Configura '+provider.upper()+'_MODEL.')
+
+
+class RequestSizeError(ProcessingError):
+    """Split the same block without consuming another provider's quota."""
 
 
 INSTRUCTIONS = ('Eres un editor de streams en español, incluyendo expresiones paisas de Colombia. '
@@ -260,10 +299,12 @@ def gemini_response(payload, progress, on_usage=None):
                 progress(60, f'Gemini ocupado o con límite temporal (HTTP {exc.code}). Reintento {attempt + 2}/3 en {delay} segundos…')
                 time.sleep(delay)
                 continue
+            if exc.code == 413:
+                raise RequestSizeError('Gemini rechazó el tamaño del bloque.') from None
             if exc.code == 429:
-                raise QuotaError('Gemini alcanzó su cuota después de 3 intentos. Se intentará el respaldo Groq si está configurado.') from None
+                raise QuotaError('Gemini alcanzó su cuota después de 3 intentos. Se intentará el siguiente respaldo configurado.') from None
             if exc.code in (500, 502, 503, 504):
-                raise FallbackRequired('Gemini sigue temporalmente no disponible después de 3 intentos (HTTP ' + str(exc.code) + '). Se intentará Groq si está configurado.') from None
+                raise FallbackRequired('Gemini sigue temporalmente no disponible después de 3 intentos (HTTP ' + str(exc.code) + '). Se intentará el siguiente respaldo configurado.') from None
             if exc.code in (400, 401, 403):
                 raise ProcessingError('Gemini rechazó la solicitud. Revisa GEMINI_API_KEY, el acceso del proyecto y GEMINI_MODEL en .env. HTTP ' + str(exc.code)) from None
             if exc.code == 404:
@@ -276,7 +317,7 @@ def gemini_response(payload, progress, on_usage=None):
                 progress(60, f'Gemini cerró la conexión o no respondió. Reintento {attempt + 2}/3 en {delay} segundos…')
                 time.sleep(delay)
                 continue
-            raise FallbackRequired('Gemini no respondió después de 3 intentos de conexión. Se intentará Groq si está configurado.') from None
+            raise FallbackRequired('Gemini no respondió después de 3 intentos de conexión. Se intentará el siguiente respaldo configurado.') from None
 
 
 def groq_response(payload, progress, on_usage=None):
@@ -324,99 +365,138 @@ def groq_response(payload, progress, on_usage=None):
                     raise ProcessingError('Groq rechazó la clave o el acceso. Revisa GROQ_API_KEY en .env y los permisos de tu cuenta. No uses la clave de Gemini.') from None
                 if exc.status_code==404:
                     raise ProcessingError('GROQ_MODEL no está disponible. Revisa los modelos habilitados en Groq Console.') from None
-                if exc.status_code in (400,413):
+                if exc.status_code==413:
+                    raise RequestSizeError('Groq rechazó el tamaño del bloque.') from None
+                if exc.status_code in (500,502,503,504):
+                    raise FallbackRequired('Groq está temporalmente no disponible.') from None
+                if exc.status_code == 400:
                     raise ProcessingError('Groq rechazó el formato o tamaño del bloque. Revisa GROQ_MODEL y sus límites. HTTP '+str(exc.status_code)) from None
                 raise ProcessingError('Groq no está disponible. Reintenta más tarde. HTTP '+str(exc.status_code)) from None
             except APIConnectionError:
-                raise ProcessingError('El motor no pudo conectarse a Groq. Revisa internet y reintenta; se conserva el avance.') from None
+                raise FallbackRequired('El motor no pudo conectarse a Groq. Revisa internet y reintenta; se conserva el avance.') from None
+
+
+def compatible_response(provider, payload, progress, on_usage=None):
+    from openai import OpenAI, APIStatusError, APIConnectionError
+    validate_provider(provider)
+    urls={'mistral':'https://api.mistral.ai/v1',
+          'cloudflare':'https://api.cloudflare.com/client/v4/accounts/'+os.environ.get('CLOUDFLARE_ACCOUNT_ID','').strip()+'/ai/v1',
+          'openrouter':'https://openrouter.ai/api/v1', 'openai':'https://api.openai.com/v1'}
+    key_name='CLOUDFLARE_API_TOKEN' if provider=='cloudflare' else provider.upper()+'_API_KEY'
+    body={'model':provider_model(provider), 'messages':[{'role':'system','content':INSTRUCTIONS},{'role':'user','content':payload}],
+          'response_format':{'type':'json_object'}, 'max_tokens':2048}
+    if provider=='openai':body['store']=False
+    if provider=='openrouter':
+        # No hidden paid routing and no downgrade that drops JSON support.
+        body['extra_body']={'provider':{'require_parameters':True,'max_price':{'prompt':0,'completion':0}}}
+    with OpenAI(api_key=os.environ.get(key_name,'').strip(),base_url=urls[provider],timeout=120,max_retries=0) as client:
+        for attempt in range(3):
+            try:
+                response=client.chat.completions.with_raw_response.create(**body)
+                data=response.parse().model_dump()
+                event=_usage_event(body['model'],data.get('usage',{}),response.headers)
+                _record_global_usage(provider,event)
+                if on_usage:on_usage(event)
+                choices=data.get('choices',[])
+                if not choices or choices[0].get('finish_reason')!='stop':
+                    raise ProcessingError(provider.capitalize()+' devolvió una respuesta incompleta. Reintenta; se conserva el avance.')
+                content=choices[0].get('message',{}).get('content')
+                if not isinstance(content,str):raise ProcessingError(provider.capitalize()+' devolvió una respuesta vacía.')
+                return content
+            except APIStatusError as exc:
+                code=exc.status_code
+                if code in (402,429):
+                    raise QuotaError(provider.capitalize()+' agotó su cuota gratuita o requiere saldo. No se habilitará pago.') from None
+                if code==413:raise RequestSizeError(provider.capitalize()+' rechazó el tamaño del bloque.') from None
+                if code in (500,502,503,504):
+                    if attempt<2:
+                        time.sleep(2*(attempt+1));continue
+                    raise FallbackRequired(provider.capitalize()+' está temporalmente no disponible.') from None
+                if code in (401,403):
+                    raise ProcessingError(provider.capitalize()+' rechazó la clave o sus permisos (HTTP '+str(code)+'). Revisa '+key_name+'.') from None
+                if code==404:raise ProcessingError('Revisa '+provider.upper()+'_MODEL: modelo o ruta no disponible.') from None
+                raise ProcessingError(provider.capitalize()+' rechazó el formato de la solicitud (HTTP '+str(code)+').') from None
+            except APIConnectionError:
+                raise FallbackRequired('No se pudo conectar con '+provider+'.') from None
 
 
 def semantic_hits(segments, criterion, progress, folder=None, usage_update=None):
-    primary=ai_provider()
-    if not ai_ready():
-        raise ProcessingError('Configura la clave del proveedor principal en .env y reinicia el motor.')
-    providers=[primary]+(['groq'] if fallback_ready() else [])
-    models={'gemini':os.environ.get('GEMINI_MODEL','gemini-2.5-flash'),
-            'groq':os.environ.get('GROQ_MODEL','openai/gpt-oss-120b'),
-            'openai':os.environ.get('OPENAI_MODEL','gpt-4.1-mini')}
+    if not ai_ready():raise ProcessingError('Configura la clave del proveedor principal en .env y reinicia el motor.')
+    providers=provider_chain()
+    active_index=0
+    requested=set()
     def usage_callback(provider):
         def callback(event):
             if folder:
-                snapshot = _record_job_usage(folder, provider, event)
+                snapshot=_record_job_usage(folder,provider,event)
                 if usage_update:
-                    try: usage_update(snapshot)
-                    except Exception: pass
+                    try:usage_update(snapshot)
+                    except Exception:pass
         return callback
-    active=primary
-    client=None
-    if primary=='openai':
-        from openai import OpenAI
-        client=OpenAI(timeout=90,max_retries=2)
-    hits=[]
-    last=segments[-1]['end'] if segments else 0
-    starts=list(range(0,math.ceil(last),270))
-    requested=set()
-    for index,start in enumerate(starts):
-        group=[s for s in segments if s['end']>start and s['start']<start+300]
-        if not group: continue
+    def checked(raw, group):
+        data=json.loads(raw) if isinstance(raw,str) else raw
+        if not isinstance(data,dict) or not isinstance(data.get('clips'),list):raise ValueError('JSON inválido')
+        hits=[]
+        for h in data['clips']:
+            if not isinstance(h,dict):raise ValueError('Clip inválido')
+            try:a,b=float(h['start']),float(h['end'])
+            except (KeyError,TypeError,ValueError):raise ValueError('Tiempos inválidos') from None
+            if math.isfinite(a) and math.isfinite(b) and group[0]['start']<=a<b<=group[-1]['end']:
+                hits.append({**h,'start':a,'end':b})
+        return {'clips':hits}
+    def ask(group, depth=0):
+        nonlocal active_index
+        # Keep the old serialization/cache keys so completed work survives upgrades.
         payload=json.dumps({'criterio':criterion,'transcripcion':group},ensure_ascii=False)
         def cache_path(provider):
-            digest=hashlib.sha256((provider+models[provider]+INSTRUCTIONS+payload).encode()).hexdigest()
-            return folder/('selection-'+digest+'.json') if folder else None
-        data=None
-        used=active
-        # Reuse either provider's completed windows, including old Gemini caches.
+            digest=hashlib.sha256((provider+provider_model(provider)+INSTRUCTIONS+payload).encode()).hexdigest()
+            return Path(folder)/('selection-'+digest+'.json') if folder else None
         for provider in providers:
             cached=cache_path(provider)
             if cached and cached.exists():
-                try:
-                    candidate=json.loads(cached.read_text(encoding='utf8'))
-                    if isinstance(candidate,dict) and isinstance(candidate.get('clips'),list):
-                        data=candidate; used=provider; break
-                except (ValueError,OSError): pass
-        if data is None:
-            while True:
-                if active in requested and active in ('gemini','groq'):
-                    default='65' if active=='groq' else '15'
-                    delay=float(os.environ.get(active.upper()+'_REQUEST_INTERVAL',default))
-                    if not math.isfinite(delay) or not 0<=delay<=300:
-                        raise ProcessingError('El intervalo de solicitudes debe estar entre 0 y 300 segundos.')
-                    progress(60+int(15*index/max(1,len(starts))),f'Esperando {int(delay)} segundos entre solicitudes a {active}…')
-                    time.sleep(delay)
-                progress(60+int(15*index/max(1,len(starts))),f'Consultando {active.capitalize()} · bloque {index+1} de {len(starts)}…')
-                requested.add(active)
-                try:
-                    if active=='gemini': raw=gemini_response(payload,progress,usage_callback('gemini'))
-                    elif active=='groq': raw=groq_response(payload,progress,usage_callback('groq'))
-                    else:
-                        response=client.responses.create(model=models[active],store=False,instructions=INSTRUCTIONS,input=payload,text={'format':{'type':'json_object'}})
-                        raw=response.output_text
-                    break
-                except (QuotaError, FallbackRequired) as exc:
-                    if active!='gemini' or 'groq' not in providers: raise
-                    active='groq'
-                    if isinstance(exc, QuotaError):
-                        reason='Gemini alcanzó su cuota'
-                    else:
-                        reason='Gemini no respondió o está temporalmente no disponible'
-                    progress(60+int(15*index/max(1,len(starts))), reason + '. Continuando con Groq para este bloque y los siguientes…')
-            used=active
+                try:return checked(json.loads(cached.read_text(encoding='utf8')),group)['clips']
+                except (ValueError,OSError,TypeError):pass
+        while True:
+            active=providers[active_index]
+            validate_provider(active)
+            if active in requested:
+                default='65' if active=='groq' else '15' if active=='gemini' else '2'
+                try:delay=float(os.environ.get(active.upper()+'_REQUEST_INTERVAL',default))
+                except ValueError:raise ProcessingError('Intervalo de solicitudes inválido.') from None
+                if not math.isfinite(delay) or not 0<=delay<=300:raise ProcessingError('El intervalo de solicitudes debe estar entre 0 y 300 segundos.')
+                progress(60,f'Esperando {int(delay)} segundos entre solicitudes a {active}…')
+                time.sleep(delay)
+            progress(60,'Consultando '+active.capitalize()+' · selección de momentos…')
+            requested.add(active)
             try:
-                data=json.loads(raw)
-                if not isinstance(data,dict) or not isinstance(data.get('clips'),list): raise ValueError()
-            except (ValueError,TypeError):
-                raise ProcessingError('La IA devolvió una respuesta inválida. Pulsa Reintentar; no necesitas subir otra vez el video.') from None
-            cached=cache_path(used)
-            if cached:
-                temp=cached.with_suffix('.tmp')
-                temp.write_text(json.dumps(data,ensure_ascii=False),encoding='utf8'); temp.replace(cached)
-        for h in data['clips']:
-            try:
-                a,b=float(h['start']),float(h['end'])
-                if math.isfinite(a) and math.isfinite(b) and group[0]['start']<=a<b<=group[-1]['end']:
-                    hits.append({**h,'start':a,'end':b})
-            except (KeyError,TypeError,ValueError): continue
-        progress(60+int(15*(index+1)/max(1,len(starts))),f'Analizando criterio: bloque {index+1} de {len(starts)} ({used})')
+                if active=='gemini':raw=gemini_response(payload,progress,usage_callback(active))
+                elif active=='groq':raw=groq_response(payload,progress,usage_callback(active))
+                else:raw=compatible_response(active,payload,progress,usage_callback(active))
+                try:data=checked(raw,group)
+                except (ValueError,TypeError):raise ProcessingError('La IA devolvió una respuesta inválida. Pulsa Reintentar; se conservan los bloques completados.') from None
+                cached=cache_path(active)
+                if cached:_write_json(cached,data)
+                return data['clips']
+            except RequestSizeError:
+                if len(group)<2 or depth>=8:raise ProcessingError('El bloque mínimo supera el límite del proveedor. Reduce la longitud del criterio.') from None
+                middle=len(group)//2
+                hits=ask(group[:middle],depth+1)+ask(group[middle:],depth+1)
+                cached=cache_path(providers[active_index])
+                if cached:_write_json(cached,{'clips':hits})
+                return hits
+            except (QuotaError,FallbackRequired) as exc:
+                if active_index+1>=len(providers):
+                    raise type(exc)(str(exc)+' No quedan respaldos configurados disponibles. Se guardó el avance; pulsa Reintentar más tarde.') from None
+                active_index+=1
+                progress(60,active.capitalize()+' agotó su cuota o no está disponible. Continuando con '+providers[active_index].capitalize()+' desde el bloque pendiente…')
+    hits=[]
+    last=segments[-1]['end'] if segments else 0
+    starts=list(range(0,math.ceil(last),270))
+    for index,start in enumerate(starts):
+        group=[s for s in segments if s['end']>start and s['start']<start+300]
+        if not group:continue
+        hits.extend(ask(group))
+        progress(60+int(15*(index+1)/max(1,len(starts))),f'Analizando criterio: bloque {index+1} de {len(starts)} ({providers[active_index]})')
     return hits
 
 
@@ -442,7 +522,7 @@ def error_message(exc, stage):
 
 def safe_detail(exc):
     detail=f'{type(exc).__name__}: {exc}'
-    for name in ('APP_TOKEN','GEMINI_API_KEY','OPENAI_API_KEY','GROQ_API_KEY','HF_TOKEN'):
+    for name in ('APP_TOKEN','GEMINI_API_KEY','OPENAI_API_KEY','GROQ_API_KEY','MISTRAL_API_KEY','CLOUDFLARE_API_TOKEN','OPENROUTER_API_KEY','HF_TOKEN'):
         secret=os.environ.get(name,'')
         if secret: detail=detail.replace(secret,'[oculto]')
     detail=re.sub(r'(?i)(key|token|authorization)([=: ]+)[^\s&]+', r'\1\2[oculto]', detail)

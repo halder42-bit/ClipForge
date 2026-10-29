@@ -1,3 +1,5 @@
+> Para la actualización 0.6.0, sigue **[CONFIGURAR-0.6.0.md](CONFIGURAR-0.6.0.md)**. La variable plural AI_FALLBACK_PROVIDERS reemplaza la configuración de un único respaldo descrita más abajo.
+
 # Actualizar tu motor en Windows 11
 
 Los cambios en GitHub no cambian por sí solos el contenedor Docker local. En esta instalación dejamos configurado un hook de Git para que las actualizaciones habituales se hagan con un solo comando.
@@ -102,3 +104,4 @@ GROQ_DAILY_TOKEN_BUDGET=
 ```
 
 Los valores vacíos no calculan una cuota restante estimada. Si se configura un presupuesto, la web resta el consumo registrado por ClipForge y lo etiqueta como estimación, no como saldo oficial. Después de editar `.env`, reinicia el motor con `docker compose up -d --force-recreate`.
+
