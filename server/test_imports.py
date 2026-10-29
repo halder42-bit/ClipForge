@@ -4,9 +4,36 @@ from unittest.mock import patch
 from urllib.request import Request, urlopen
 from urllib.error import HTTPError
 from http.server import ThreadingHTTPServer
-from imports import canonical_url, download_video, run_bounded, ImportFailure, Cancelled
+from imports import canonical_url, download_video, run_bounded, download_progress, ImportFailure, Cancelled
 
 class ImportTests(unittest.TestCase):
+    def test_download_progress_known_unknown_estimated_and_finished(self):
+        events=[];update=lambda **k:events.append(k)
+        for line in ['noise','CF_PROGRESS invalid','CF_PROGRESS ["downloading",50,100,null]',
+                     'CF_PROGRESS ["downloading",30,null,120]','CF_PROGRESS ["downloading",30,null,null]',
+                     'CF_PROGRESS ["finished",100,100,null]']:
+            download_progress(line,update)
+        self.assertEqual([x['download_percent'] for x in events],[50,25,None,None])
+        self.assertTrue(events[1]['download_estimated'])
+
+    def test_actual_ytdlp_progress_template_with_missing_total(self):
+        from yt_dlp import YoutubeDL
+        import re
+        template=re.search(r"download:(CF_PROGRESS [^']+)",Path(__file__).with_name('imports.py').read_text()).group(1)
+        events=[]
+        line=YoutubeDL({'quiet':True}).evaluate_outtmpl(template,{'progress':{'status':'downloading','downloaded_bytes':50,'total_bytes':100}})
+        download_progress(line,lambda **k:events.append(k))
+        self.assertEqual(events[0]['download_percent'],50)
+
+    def test_progress_lines_stream_before_process_exit(self):
+        with tempfile.TemporaryDirectory() as d:
+            events=[];event=threading.Event()
+            def receive(line):
+                events.append(line);event.set()
+            with self.assertRaises(Cancelled):
+                run_bounded([sys.executable,'-u','-c',"import time; print('CF_PROGRESS test'); time.sleep(30)"],Path(d),event,5,on_line=receive)
+            self.assertEqual(events,['CF_PROGRESS test'])
+
     def test_allowed_urls_are_canonical_not_arbitrary(self):
         for url,expected in [('https://youtu.be/BaW_jenozKc?t=3','https://www.youtube.com/watch?v=BaW_jenozKc'),('https://www.youtube.com/watch?v=BaW_jenozKc&list=anything','https://www.youtube.com/watch?v=BaW_jenozKc'),('https://twitch.tv/videos/1234','https://www.twitch.tv/videos/1234'),('https://kick.com/channel/videos/12345678-1234-1234-1234-123456789012','https://kick.com/channel/videos/12345678-1234-1234-1234-123456789012')]:
             self.assertEqual(canonical_url(url),expected)
@@ -20,7 +47,7 @@ class ImportTests(unittest.TestCase):
     def test_download_controlled_destination_and_limits(self):
         with tempfile.TemporaryDirectory() as d:
             folder=Path(d);calls=[]
-            def run(args,*a):
+            def run(args,*a,**kw):
                 calls.append(args)
                 if '--dump-single-json' in args:return json.dumps({'duration':60,'title':'Example'})
                 (folder/'download.mp4').write_bytes(b'video');return str(folder/'download.mp4')

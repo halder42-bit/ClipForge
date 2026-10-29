@@ -168,6 +168,12 @@ async function run(code){return vm.runInContext(code,context);}
  context.fetch=async()=>({ok:false,status:400,json:async()=>({error:'Enlace no compatible'})});
  await get('importLink').onclick();assert.equal(get('importStatus').textContent,'Enlace no compatible');assert.equal(get('importLink').disabled,false);
  await run("switchSource('file')");assert.equal(await run('sourceMode'),'file');
+ await run('renderImportProgress({status:"downloading",download_percent:42})');
+ assert.equal(get('importProgress').value,42);assert.match(get('importProgressLabel').textContent,/42%/);
+ await run('renderImportProgress({status:"converting",download_percent:99})');
+ assert.equal(get('importProgressLabel').textContent,'Preparando vista previa…');
+ await run('renderImportProgress({status:"ready"})');assert.equal(get('importProgress').value,100);
+ await run('renderImportProgress({status:"paused"})');assert.equal(get('importProgress').value,0);
  console.log('Frontend contract checks passed: deletion, marker drags, preview seeking, cancellation and API bounds');
 })().catch(e=>{console.error(e);process.exitCode=1;});
 

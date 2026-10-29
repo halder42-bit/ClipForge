@@ -20,12 +20,13 @@ def canonical_url(value):
         if re.fullmatch(r'/[A-Za-z0-9_-]+/videos/[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}/?',u.path):return 'https://kick.com'+u.path.rstrip('/').lower()
     raise ImportFailure('Pega el enlace de un video guardado: YouTube, Twitch /videos/ID o Kick /canal/videos/ID. No se admiten canales ni directos en curso.')
 
-def run_bounded(args, folder, cancel, timeout, max_bytes=None):
+def run_bounded(args, folder, cancel, timeout, max_bytes=None, on_line=None):
     """No shell; bound disk/time and terminate ffmpeg children on cancellation."""
     out=folder/'command.out'; err=folder/'command.err'
     with out.open('wb') as stdout, err.open('wb') as stderr:
         proc=subprocess.Popen(args,stdout=stdout,stderr=stderr,start_new_session=(os.name=='posix'))
         started=time.monotonic()
+        offsets={out:0,err:0}; pending={out:b'',err:b''}
         try:
             while True:
                 if cancel.is_set():raise Cancelled('Importación cancelada.')
@@ -37,7 +38,14 @@ def run_bounded(args, folder, cancel, timeout, max_bytes=None):
                     except FileNotFoundError:pass # yt-dlp atomically renames completed fragments.
                 if max_bytes and size>max_bytes:raise ImportFailure('El video supera el límite de espacio configurado. Usa un archivo más pequeño.')
                 if out.stat().st_size>8*1024**2 or err.stat().st_size>8*1024**2:raise ImportFailure('La plataforma devolvió una respuesta demasiado grande.')
-                if proc.poll() is not None:break
+                finished=proc.poll() is not None
+                if on_line:
+                    for path in (out,err):
+                        with path.open('rb') as reader:
+                            reader.seek(offsets[path]); chunk=reader.read(); offsets[path]=reader.tell()
+                        lines=(pending[path]+chunk).split(b'\n'); pending[path]=lines.pop()
+                        for line in lines:on_line(line.decode('utf8',errors='replace'))
+                if finished:break
                 cancel.wait(.25)
             if proc.returncode:
                 raise ImportFailure('No se pudo obtener el video. Puede estar borrado, ser privado, requerir inicio de sesión o estar bloqueado por la plataforma. Comprueba el enlace o sube el archivo.')
@@ -49,6 +57,22 @@ def run_bounded(args, folder, cancel, timeout, max_bytes=None):
                 else:proc.kill()
             proc.wait()
     return out.read_text(encoding='utf8',errors='replace')
+
+def download_progress(line, update):
+    if not line.startswith('CF_PROGRESS '):return
+    try:
+        status,done,total,estimate=json.loads(line[len('CF_PROGRESS '):])
+        def positive(value):
+            return isinstance(value,(int,float)) and not isinstance(value,bool) and math.isfinite(value) and value>0
+        if status=='finished':
+            update(download_percent=None,message='Pista descargada. Completando descarga y uniendo audio y video…')
+            return
+        if status!='downloading':return
+        size=total if positive(total) else estimate if positive(estimate) else None
+        percent=min(100,max(0,done/size*100)) if size and positive(done) else 0 if size and done==0 else None
+        update(download_percent=percent,download_estimated=not positive(total),
+               message='Descargando pista de video o audio…')
+    except (ValueError,TypeError):return
 
 def download_video(url, folder, cancel, max_bytes, update):
     url=canonical_url(url)
@@ -68,11 +92,13 @@ def download_video(url, folder, cancel, max_bytes, update):
     name=str(info.get('title') or 'Stream importado')[:200]
     update(name=name,duration=int(duration),message='Descargando '+name+'… El tiempo depende del tamaño y de la plataforma.',progress=5)
     # Prefer H.264/AAC for fast browser preview. Other codecs are converted later.
-    args=common+['--match-filter','!is_live & duration <= 43200','--max-filesize',str(max_bytes),
+    args=common+['--progress','--newline','--progress-delta','1',
+        '--progress-template','download:CF_PROGRESS [%(progress.status)j,%(progress.downloaded_bytes|null)j,%(progress.total_bytes|null)j,%(progress.total_bytes_estimate|null)j]',
+        '--match-filter','!is_live & duration <= 43200','--max-filesize',str(max_bytes),
         '-f','bv*[height<=1080][vcodec^=avc1]+ba[acodec^=mp4a]/b[height<=1080][ext=mp4]/bv*[height<=1080]+ba/b[height<=1080]',
         '--merge-output-format','mp4','--remux-video','mp4','--restrict-filenames',
         '-o',str(folder/'download.%(ext)s'),'--print','after_move:filepath',url]
-    result=run_bounded(args,folder,cancel,21600,max_bytes)
+    run_bounded(args,folder,cancel,21600,max_bytes,on_line=lambda line:download_progress(line,update))
     target=folder/'download.mp4'
     if not target.is_file() or target.stat().st_size<1:raise ImportFailure('La descarga no produjo un video completo. Comprueba el tamaño o sube el archivo.')
     if cancel.is_set():raise Cancelled('Importación cancelada.')
