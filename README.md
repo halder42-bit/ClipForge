@@ -1,6 +1,8 @@
-# ClipForge — Stream Studio
+# ClipForge 0.7.0 · Edición individual
 
-Versión 0.6.0: archivo local o enlace de YouTube/Twitch/Kick; respaldos encadenados. **Configuración paso a paso: [CONFIGURAR-0.6.0.md](CONFIGURAR-0.6.0.md)**.
+Nueva fase de edición: [guía de uso y alcance](EDICION-0.7.0.md).
+
+Funciones de la versión 0.6.0: archivo local o enlace de YouTube/Twitch/Kick; respaldos encadenados. **Configuración paso a paso: [CONFIGURAR-0.6.0.md](CONFIGURAR-0.6.0.md)**.
 
 MVP privado de un solo usuario para subir streams, seleccionar momentos por voz y exportar MP4 y un ZIP con todos los clips. La interfaz publicada necesita un motor independiente: el hosting de la interfaz no ejecuta FFmpeg ni Whisper. No hay resultados de demostración presentados como reales.
 

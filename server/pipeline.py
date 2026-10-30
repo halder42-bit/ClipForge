@@ -267,15 +267,15 @@ INSTRUCTIONS = ('Eres un editor de streams en español, incluyendo expresiones p
     'Si no hay coincidencias devuelve clips vacío. Los tiempos son absolutos y deben estar dentro de los segmentos recibidos.')
 
 
-def gemini_response(payload, progress, on_usage=None):
+def gemini_response(payload, progress, on_usage=None, instructions=None, image_parts=None):
     key = os.environ.get('GEMINI_API_KEY', '').strip()
     if not key:
         raise ProcessingError('Configura GEMINI_API_KEY en el archivo .env del motor y reinicia el contenedor.')
     model = os.environ.get('GEMINI_MODEL', 'gemini-2.5-flash').strip()
     if not re.fullmatch(r'[a-zA-Z0-9._-]+', model):
         raise ProcessingError('GEMINI_MODEL no es válido. Usa el identificador del modelo de Google AI Studio.')
-    body = {'systemInstruction': {'parts': [{'text': INSTRUCTIONS}]},
-            'contents': [{'role': 'user', 'parts': [{'text': payload}]}],
+    body = {'systemInstruction': {'parts': [{'text': instructions or INSTRUCTIONS}]},
+            'contents': [{'role': 'user', 'parts': [{'text': payload}]+(image_parts or [])}],
             'generationConfig': {'responseMimeType': 'application/json'}}
     request = Request(f'https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent',
         data=json.dumps(body).encode(), headers={'Content-Type': 'application/json', 'x-goog-api-key': key}, method='POST')
@@ -320,12 +320,12 @@ def gemini_response(payload, progress, on_usage=None):
             raise FallbackRequired('Gemini no respondió después de 3 intentos de conexión. Se intentará el siguiente respaldo configurado.') from None
 
 
-def groq_response(payload, progress, on_usage=None):
+def groq_response(payload, progress, on_usage=None, instructions=None):
     from openai import OpenAI, APIStatusError, APIConnectionError
     key=os.environ.get('GROQ_API_KEY', '').strip()
     if not key: raise ProcessingError('Configura GROQ_API_KEY en .env y reinicia el motor.')
     body={'model':os.environ.get('GROQ_MODEL','openai/gpt-oss-120b').strip(),
-          'messages':[{'role':'system','content':INSTRUCTIONS},{'role':'user','content':payload}],
+          'messages':[{'role':'system','content':instructions or INSTRUCTIONS},{'role':'user','content':payload}],
           'response_format':{'type':'json_object'}, 'max_completion_tokens':2048}
     if body['model'].startswith('openai/gpt-oss-'):
         body['reasoning_effort']='low'
@@ -376,14 +376,14 @@ def groq_response(payload, progress, on_usage=None):
                 raise FallbackRequired('El motor no pudo conectarse a Groq. Revisa internet y reintenta; se conserva el avance.') from None
 
 
-def compatible_response(provider, payload, progress, on_usage=None):
+def compatible_response(provider, payload, progress, on_usage=None, instructions=None):
     from openai import OpenAI, APIStatusError, APIConnectionError
     validate_provider(provider)
     urls={'mistral':'https://api.mistral.ai/v1',
           'cloudflare':'https://api.cloudflare.com/client/v4/accounts/'+os.environ.get('CLOUDFLARE_ACCOUNT_ID','').strip()+'/ai/v1',
           'openrouter':'https://openrouter.ai/api/v1', 'openai':'https://api.openai.com/v1'}
     key_name='CLOUDFLARE_API_TOKEN' if provider=='cloudflare' else provider.upper()+'_API_KEY'
-    body={'model':provider_model(provider), 'messages':[{'role':'system','content':INSTRUCTIONS},{'role':'user','content':payload}],
+    body={'model':provider_model(provider), 'messages':[{'role':'system','content':instructions or INSTRUCTIONS},{'role':'user','content':payload}],
           'response_format':{'type':'json_object'}, 'max_tokens':2048}
     if provider=='openai':body['store']=False
     if provider=='openrouter':

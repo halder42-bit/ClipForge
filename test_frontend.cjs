@@ -44,8 +44,9 @@ async function run(code){return vm.runInContext(code,context);}
  assert.equal(visual.children[0].className,'clipthumbnail');
  assert.equal(visual.children[1].className,'clipplay');
  const actions=card.children[1].children[3];
- assert.equal(actions.children.length,2);
- const trash=actions.children[1];let calls=0;
+ assert.equal(actions.children.length,3);
+ assert.equal(actions.children[1].textContent,'Editar');
+ const trash=actions.children[2];let calls=0;
  context.confirm=()=>false;
  context.fetch=async()=>{calls++;throw Error('should not call');};
  await trash.onclick();assert.equal(calls,0);assert.equal(get('clipGrid').children[0],card);

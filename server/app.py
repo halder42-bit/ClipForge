@@ -6,6 +6,7 @@ from pathlib import Path
 from urllib.parse import urlparse,parse_qs
 from pipeline import process, ai_provider, ai_ready, fallback_ready, provider_chain, provider_ready, provider_model, DEFAULT_MODELS, error_message, safe_detail, usage_snapshot, processing_range
 
+from editing import Editor
 from imports import canonical_url, download_video, run_bounded, Cancelled
 
 VERSION=(Path(__file__).resolve().parent.parent/'VERSION').read_text(encoding='utf8').strip()
@@ -17,6 +18,7 @@ if len(TOKEN)<24: raise RuntimeError('Define APP_TOKEN con al menos 24 caractere
 ORIGINS=[s.strip() for s in os.environ.get('ALLOWED_ORIGINS','http://localhost:8000').split(',')]
 LOCK=threading.RLock(); POOL=ThreadPoolExecutor(max_workers=1); PREVIEW_POOL=ThreadPoolExecutor(max_workers=1)
 PREVIEW_CANCEL={}
+EDITING=Editor(ROOT,LOCK,POOL,TOKEN)
 MAX_BYTES=int(os.environ.get('MAX_UPLOAD_GB','20'))*1024**3
 
 
@@ -151,12 +153,13 @@ class Handler(BaseHTTPRequestHandler):
         path,q=self.route()
         m=re.fullmatch(r'/jobs/([a-f0-9]{32})/files/(clip-\d+\.mp4|clip-\d+\.jpg|clips\.zip)',path)
         pm=re.fullmatch(r'/previews/([a-f0-9]{32})/files/preview\.mp4',path)
-        if m or pm:
+        em=re.fullmatch(r'/editing/files/([a-f0-9]{32})/output\.mp4',path)
+        if m or pm or em:
             try:
                 exp=int(q.get('expires',['0'])[0]); signature=q.get('signature',[''])[0]
                 valid=hmac.new(TOKEN.encode(),f'{path}:{exp}'.encode(),hashlib.sha256).hexdigest()
                 if exp<time.time() or not hmac.compare_digest(signature,valid): return self.reply({'error':'Enlace caducado.'},403)
-                file=(PREVIEW_ROOT/pm[1]/'preview.mp4') if pm else (ROOT/m[1]/m[2])
+                file=(EDITING.home/'tasks'/em[1]/'output.mp4') if em else (PREVIEW_ROOT/pm[1]/'preview.mp4') if pm else (ROOT/m[1]/m[2])
                 if not file.is_file(): return self.reply({'error':'Archivo no encontrado.'},404)
                 size=file.stat().st_size; begin=0; end=size-1; status=200
                 r=self.headers.get('Range','')
@@ -178,11 +181,12 @@ class Handler(BaseHTTPRequestHandler):
                         self.wfile.write(chunk); remaining-=len(chunk)
                 return
             except (BrokenPipeError,ConnectionResetError): return
-        if path=='/' or path in ('/app.js','/theme.js','/style.css','/clipforge-source.zip'):
+        if path=='/' or path in ('/app.js','/theme.js','/editing.js','/style.css','/clipforge-source.zip'):
             file=Path(__file__).parent.parent/'dist'/('index.html' if path=='/' else path[1:])
-            body=file.read_bytes(); self.send_response(200); self.send_header('Content-Type',{'/':'text/html','/app.js':'text/javascript','/theme.js':'text/javascript','/style.css':'text/css','/clipforge-source.zip':'application/zip'}[path]); self.send_header('Content-Length',str(len(body))); self.end_headers(); self.wfile.write(body); return
+            body=file.read_bytes(); self.send_response(200); self.send_header('Content-Type',{'/':'text/html','/app.js':'text/javascript','/theme.js':'text/javascript','/editing.js':'text/javascript','/style.css':'text/css','/clipforge-source.zip':'application/zip'}[path]); self.send_header('Content-Length',str(len(body))); self.end_headers(); self.wfile.write(body); return
         if not self.authorized(): return
-        if path=='/health':return self.reply({'ok':True,'version':VERSION,'range_selection':True,'semantic':ai_ready(),'provider':ai_provider(),'fallback':','.join(provider_chain()[1:]) or None,'fallbacks':provider_chain()[1:],'url_import':True,'providers':{p:{'configured':provider_ready(p),'model':provider_model(p)} for p in DEFAULT_MODELS},'max_bytes':MAX_BYTES})
+        if EDITING.handle(self,'GET',path,q):return
+        if path=='/health':return self.reply({'ok':True,'version':VERSION,'individual_editing':True,'range_selection':True,'semantic':ai_ready(),'provider':ai_provider(),'fallback':','.join(provider_chain()[1:]) or None,'fallbacks':provider_chain()[1:],'url_import':True,'providers':{p:{'configured':provider_ready(p),'model':provider_model(p)} for p in DEFAULT_MODELS},'max_bytes':MAX_BYTES})
         if path=='/usage':return self.reply(usage_snapshot())
         pm=re.fullmatch(r'/previews/([a-f0-9]{32})',path)
         if pm:
@@ -204,6 +208,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(job)
         self.reply({'error':'No encontrado'},404)
     def do_POST(self):
+        ep,eq=self.route()
+        if EDITING.handle(self,'POST',ep,eq):return
         if not self.authorized():return
         path,_=self.route()
         m=re.fullmatch(r'/jobs/([a-f0-9]{32})/ticket/(clip-\d+\.mp4|clip-\d+\.jpg|clips\.zip)',path)
@@ -313,6 +319,8 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(job,201)
         except (ValueError,KeyError,TypeError) as e:self.reply({'error':str(e)},400)
     def do_PUT(self):
+        ep,eq=self.route()
+        if EDITING.handle(self,'PUT',ep,eq):return
         if not self.authorized():return
         path,_=self.route()
         pm=re.fullmatch(r'/previews/([a-f0-9]{32})/source',path)
@@ -362,6 +370,8 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as e:
             (folder/'source.part').unlink(missing_ok=True);save(folder,status='failed',message=str(e));self.reply({'error':str(e)},400)
     def do_DELETE(self):
+        ep,eq=self.route()
+        if EDITING.handle(self,'DELETE',ep,eq):return
         if not self.authorized():return
         path,_=self.route()
         clip=re.fullmatch(r'/jobs/([a-f0-9]{32})/clips/(clip-\d+\.mp4)',path)
