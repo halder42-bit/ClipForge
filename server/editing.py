@@ -2,6 +2,7 @@
 import base64, hashlib, hmac, html, json, math, os, re, secrets, shutil, subprocess, threading, time
 from pathlib import Path
 import pipeline
+from storage import orphan_report, clean_orphans
 from imports import run_bounded
 
 DEFAULT_STYLE={'aspect':'original','fit':'contain','caption':'pop','font_size':42,'color':'#ffffff','highlight':'#ffdc43','position':'bottom','normalize':False}
@@ -244,6 +245,9 @@ class Editor:
         if not path.startswith('/editing/'):return False
         if not h.authorized():return True
         try:
+            if method=='GET' and path=='/editing/orphans':
+                with self.lock:h.reply(orphan_report(self))
+                return True
             if method=='GET' and path=='/editing/library':h.reply({'skills':self.library('skills'),'templates':self.library('templates')});return True
             match=re.fullmatch(r'/editing/tasks/([a-f0-9]{32})',path)
             if method=='GET' and match:
@@ -293,6 +297,11 @@ class Editor:
             if not 0<n<=260000:raise ValueError('Solicitud demasiado grande o vacía.')
             data=json.loads(h.rfile.read(n))
             if not isinstance(data,dict):raise ValueError('Solicitud inválida.')
+            if path=='/editing/orphans/cleanup':
+                with self.lock:
+                    try:result=clean_orphans(self,data.get('items'))
+                    except ValueError as e:h.reply({'error':str(e)},409);return True
+                h.reply(result);return True
             if path in ('/editing/skills','/editing/templates'):
                 kind=path.rsplit('/',1)[1];name=str(data.get('name','')).strip()[:100]
                 if not name:raise ValueError('Escribe un nombre.')
@@ -351,3 +360,4 @@ class Editor:
         except (ValueError,KeyError,TypeError,OverflowError) as e:h.reply({'error':str(e)},400)
         except (OSError,subprocess.SubprocessError):h.reply({'error':'No se pudo completar la operación. Revisa el archivo y el espacio del motor.'},500)
         return True
+

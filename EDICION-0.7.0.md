@@ -1,4 +1,4 @@
-# Edición individual · ClipForge 0.7.0
+# Edición individual · ClipForge 0.7.1
 
 ## Actualizar
 
@@ -8,7 +8,7 @@ En PowerShell, desde la carpeta habitual:
 git pull
 ```
 
-Espera a que el hook termine de reconstruir Docker. Si no tienes el hook instalado, ejecuta `docker compose up -d --build`. Abre http://localhost:8000 y recarga con Ctrl + F5. Interfaz y motor deben mostrar 0.7.0. No necesitas modificar `.env` ni añadir proveedores. Se conservan los puertos, el volumen y la configuración actual.
+Espera a que el hook termine de reconstruir Docker. Si no tienes el hook instalado, ejecuta `docker compose up -d --build`. Abre http://localhost:8000 y recarga con Ctrl + F5. Interfaz y motor deben mostrar 0.7.1. No necesitas modificar `.env` ni añadir proveedores. Se conservan los puertos, el volumen y la configuración actual.
 
 ## Editar un clip
 
@@ -80,3 +80,8 @@ También puedes importar un estilo de subtítulos como plantilla JSON. Esta vers
 Las bibliotecas y versiones están en `/data/editing`, dentro del volumen existente. Se procesan las ediciones en el mismo worker que el clipping, sin reemplazar el pipeline original. Los archivos editados requieren enlaces firmados y las operaciones requieren APP_TOKEN.
 
 Pruebas locales: regresión del motor, validación de recetas, análisis de referencia con IA simulada, persistencia y recuperación tras reinicio, exportación FFmpeg con video/audio reales y subtítulos importados, enlaces firmados, y contratos de interfaz para selección, ambos marcadores, importación de recetas y reconexión. No se han probado claves reales de IA ni Docker Desktop del usuario. La comprobación visual con Chromium no pudo ejecutarse porque la descarga del navegador falló en el entorno de desarrollo.
+
+
+## Borrado en 0.7.1
+
+Eliminar un clip también elimina todas sus versiones editadas; eliminar un stream elimina las versiones de todos sus clips. Se bloquea mientras haya una edición asociada en curso o en cola. Las skills, plantillas y videos de referencia se conservan. En Mis streams puedes revisar y seleccionar versiones huérfanas de borrados anteriores antes de eliminarlas. No hay limpieza automática al actualizar.

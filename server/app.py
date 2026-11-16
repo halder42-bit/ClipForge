@@ -6,6 +6,7 @@ from pathlib import Path
 from urllib.parse import urlparse,parse_qs
 from pipeline import process, ai_provider, ai_ready, fallback_ready, provider_chain, provider_ready, provider_model, DEFAULT_MODELS, error_message, safe_detail, usage_snapshot, processing_range
 
+from storage import linked_versions, remove_versions
 from editing import Editor
 from imports import canonical_url, download_video, run_bounded, Cancelled
 
@@ -181,9 +182,9 @@ class Handler(BaseHTTPRequestHandler):
                         self.wfile.write(chunk); remaining-=len(chunk)
                 return
             except (BrokenPipeError,ConnectionResetError): return
-        if path=='/' or path in ('/app.js','/theme.js','/editing.js','/style.css','/clipforge-source.zip'):
+        if path=='/' or path in ('/app.js','/theme.js','/editing.js','/storage.js','/style.css','/clipforge-source.zip'):
             file=Path(__file__).parent.parent/'dist'/('index.html' if path=='/' else path[1:])
-            body=file.read_bytes(); self.send_response(200); self.send_header('Content-Type',{'/':'text/html','/app.js':'text/javascript','/theme.js':'text/javascript','/editing.js':'text/javascript','/style.css':'text/css','/clipforge-source.zip':'application/zip'}[path]); self.send_header('Content-Length',str(len(body))); self.end_headers(); self.wfile.write(body); return
+            body=file.read_bytes(); self.send_response(200); self.send_header('Content-Type',{'/':'text/html','/app.js':'text/javascript','/theme.js':'text/javascript','/editing.js':'text/javascript','/storage.js':'text/javascript','/style.css':'text/css','/clipforge-source.zip':'application/zip'}[path]); self.send_header('Content-Length',str(len(body))); self.end_headers(); self.wfile.write(body); return
         if not self.authorized(): return
         if EDITING.handle(self,'GET',path,q):return
         if path=='/health':return self.reply({'ok':True,'version':VERSION,'individual_editing':True,'range_selection':True,'semantic':ai_ready(),'provider':ai_provider(),'fallback':','.join(provider_chain()[1:]) or None,'fallbacks':provider_chain()[1:],'url_import':True,'providers':{p:{'configured':provider_ready(p),'model':provider_model(p)} for p in DEFAULT_MODELS},'max_bytes':MAX_BYTES})
@@ -383,6 +384,8 @@ class Handler(BaseHTTPRequestHandler):
                 if job['status']!='complete':return self.reply({'error':'Espera a que termine el procesamiento.'},409)
                 remaining=[c for c in job.get('clips',[]) if c['file']!=clip[2]]
                 if len(remaining)==len(job.get('clips',[])):return self.reply({'error':'Clip no encontrado'},404)
+                try:versions=linked_versions(EDITING,clip[1],clip[2])
+                except ValueError as e:return self.reply({'error':str(e)},409)
                 temp=folder/'clips-delete.tmp'
                 backup=folder/'clips-delete.bak'
                 archive=folder/'clips.zip'
@@ -391,6 +394,7 @@ class Handler(BaseHTTPRequestHandler):
                     if remaining:
                         with zipfile.ZipFile(temp,'w',compression=zipfile.ZIP_STORED,allowZip64=True) as z:
                             for c in remaining:z.write(folder/c['file'],c['file'])
+                    remove_versions(versions)
                     if archive.exists():archive.replace(backup)
                     try:
                         if remaining:temp.replace(archive)
@@ -401,7 +405,7 @@ class Handler(BaseHTTPRequestHandler):
                         raise
                 except OSError:
                     temp.unlink(missing_ok=True)
-                    return self.reply({'error':'No se pudo actualizar el ZIP. Revisa el espacio disponible y reintenta.'},500)
+                    return self.reply({'error':'No se pudo completar el borrado o actualizar el ZIP. Algunas versiones pueden haberse eliminado; revisa el espacio y los permisos y reintenta.'},500)
                 for file in (folder/clip[2],folder/Path(clip[2]).with_suffix('.jpg'),backup):
                     file.unlink(missing_ok=True)
             return self.reply(job)
@@ -421,10 +425,16 @@ class Handler(BaseHTTPRequestHandler):
         with LOCK:
             folder=ROOT/m[1]; state=json.loads((folder/'job.json').read_text())
             if state['status'] in ('queued','running'):return self.reply({'error':'Espera a que finalice el procesamiento.'},409)
-            shutil.rmtree(folder)
+            try:
+                versions=linked_versions(EDITING,m[1])
+                remove_versions(versions)
+                shutil.rmtree(folder)
+            except ValueError as e:return self.reply({'error':str(e)},409)
+            except OSError:return self.reply({'error':'No se pudo completar el borrado. Algunas versiones pueden haberse eliminado; revisa los permisos y reintenta.'},500)
         self.reply({'ok':True})
 
 if __name__=='__main__':ThreadingHTTPServer(('0.0.0.0',int(os.environ.get('PORT','8000'))),Handler).serve_forever()
+
 
 
 
