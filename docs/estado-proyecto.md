@@ -1,0 +1,36 @@
+# Estado de ClipForge — 0.7.1
+
+Base de la actualización: main 0.7.0, commit `3bb12edd7e0dc8a487e6551a7aeb0878a1d0c2ee`. Fecha de revisión: 2026-11-16.
+
+## Decisiones del usuario
+
+- Continuar sobre la arquitectura existente.
+- Un parche por entrega técnica/pequeña (0.7.1); una versión menor para cambios grandes (0.8.0). No aumentar una versión por cada archivo.
+- Conservar versiones recuperables, nunca sobrescribir etiquetas; distinguir rollback de código de recuperación de archivos.
+- Resolver limpieza de ediciones, documentación contradictoria, Mistral opcional y ramas históricas.
+
+## Implementado en esta entrega
+
+- Borrado de clips/streams con limpieza de renders asociados y bloqueo de ediciones activas, bajo el mismo lock que crea las tareas.
+- Listado de huérfanos sin borrar, selección y confirmación; se verifica que cada elemento siga huérfano y no haya cambiado. No se limpia contenido ambiguo ni referencias/recetas. Los fallos se informan y se conservan metadatos de tareas hasta terminar de retirar sus archivos para facilitar reintentos.
+- Mistral visible solo cuando está configurado, con consumo. El pipeline y los proveedores del intérprete de skills no cambian.
+- Documentación vigente, archivo histórico, actualización Windows sin modificaciones automáticas de .env y guía de respaldo/rollback.
+- Rama recovery/v0.7.0 creada en el commit base. Automatización de etiquetas inmutables y archivado atómico de tres ramas revisadas tras aprobar CI en main. No se incorporan exportadores o flujos antiguos.
+
+## Validación y límites
+
+Se añadieron pruebas HTTP de borrado/limpieza, conservación de originales y datos ajenos, bloqueo de tareas activas, autenticación, snapshots desactualizados, permisos y reintentos; pruebas frontend de Mistral y revisión/confirmación; pruebas de publicación Git contra un remoto bare local (archivo, repetición, protección frente a ramas avanzadas y etiquetas existentes).
+
+Las suites frontend y sintaxis pasan localmente. La suite Python conserva un fallo preexistente de `test_z_export_pads_delayed_video_start` con FFmpeg 7.1.5; las pruebas de eventos sincronizados pasan. No se cambia ese exportador ni se silencia su prueba. Ver GitHub Actions de la entrega para el resultado en Ubuntu 24.04/FFmpeg 6.1.1.
+
+Se intentó ejecutar Chromium real, pero el entorno rechazó la creación de su socket (`Operation not permitted`). No se afirma verificación visual. No se ejecutaron llamadas reales de proveedores, Whisper real ni scripts en el Windows/Docker del usuario. No se borraron videos del usuario ni se accedió a sus volúmenes.
+
+## Pendientes fuera del alcance
+
+- Investigar diferencias de relleno de video entre versiones de FFmpeg antes de tocar la sincronización.
+- Renovación de enlaces de preview que caducan mientras el editor está abierto.
+- Gestión de actualización/eliminación de recetas y plantillas.
+- Ruta heredada /clipforge-source.zip sin archivo en main.
+- Verificación visual real y medios/proveedores del usuario; dependencias reproducibles mediante fijación de versiones/imagen.
+
+Antes de retomar: comprobar main, VERSION, CHANGELOG y estado de CI/etiquetas. La documentación vigente es README, ACTUALIZAR-WINDOWS y GITHUB; docs/historico no es una guía operativa.

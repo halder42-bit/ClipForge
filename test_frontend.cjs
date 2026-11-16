@@ -38,6 +38,13 @@ async function run(code){return vm.runInContext(code,context);}
  await assert.rejects(run("api('/health')"),/Clave de conexión incorrecta/);
  await run("refreshUsage()");assert.match(get('geminiUsageNote').textContent,/desactualizados/);
 
+ // Mistral is visible only when configured; showing consumption makes no provider call.
+ await run("health={providers:{mistral:{configured:false}}};renderUsage()");
+ let mistralHidden=null;get('mistralUsageCard').classList.toggle=(name,value)=>{mistralHidden=value;};
+ await run("renderUsage()");assert.equal(mistralHidden,true);
+ await run("health.providers.mistral.configured=true;usageData.providers.mistral={total_tokens:27,requests:2};renderUsage()");
+ assert.equal(mistralHidden,false);assert.equal(get('mistralUsed').textContent,'27');
+ await run("health.providers.mistral.configured=false;renderUsage()");assert.equal(mistralHidden,true);
  // Confirm cancellation leaves the server and card untouched; confirmation uses DELETE.
  await run("loadThumbnail=()=>{};history=async()=>{};active='sample';renderClips({id:'sample',name:'Stream',clips:[{file:'clip-001.mp4',title:'Historia',start:0,end:10,reason:'Consejo'}]})");
  const card=get('clipGrid').children[0],visual=card.children[0];
@@ -177,4 +184,5 @@ async function run(code){return vm.runInContext(code,context);}
  await run('renderImportProgress({status:"paused"})');assert.equal(get('importProgress').value,0);
  console.log('Frontend contract checks passed: deletion, marker drags, preview seeking, cancellation and API bounds');
 })().catch(e=>{console.error(e);process.exitCode=1;});
+
 
