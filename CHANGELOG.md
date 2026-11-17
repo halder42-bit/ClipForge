@@ -1,5 +1,11 @@
 # Historial de versiones
 
+## 0.8.1
+
+- Corrige importación de Markdown con valores descriptivos, énfasis Markdown y frases como «Conservar todo». Los valores inválidos quedan como avisos revisables en vez de abortar la tarea.
+- Añade barra visible de progreso durante la lectura local de skills y una regresión con el formato real de la skill del usuario.
+- v0.8.0 sigue disponible mediante su etiqueta.
+
 ## 0.8.0
 
 - Plantillas completas: zoom fijo 100–400%, centro ajustable, PNG persistente, título, estilos de subtítulos, limpieza y FPS. Vista previa de composición y exportación de ajustes JSON.

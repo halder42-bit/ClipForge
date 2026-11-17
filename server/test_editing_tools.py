@@ -9,6 +9,19 @@ class EditingToolsTests(unittest.TestCase):
     def test_markdown_is_local_and_rejects_unrecognized_or_invalid_settings(self):
         result=local_recipe('# Mi estilo\nformato: 9:16\nzoom: 316%\nsubtitulos: pop\neliminar silencios: si\nAñadir música épica',editing.style)
         self.assertEqual(result['settings']['zoom'],316)
+        real_skill='''- **Formato:** Original · hasta 1920 px
+- **Encuadre:** Conservar todo, con bandas negras.
+- **Subtítulos:** Animados · pop
+- **Posición:** Abajo
+- **Color de texto:** #ffffff
+- **Normalizar volumen:** No
+- Se preservan los logos existentes y no se insertan marcas inventadas.
+- Eliminación inteligente de silencios, claridad de voz y sincronía.
+'''
+        imported=local_recipe(real_skill,editing.style)['settings']
+        self.assertEqual(imported['fit'],'contain')
+        self.assertEqual(imported['caption'],'pop')
+        self.assertFalse(imported['normalize'])
         self.assertTrue(result['settings']['remove_silence'])
         self.assertTrue(result['unsupported'])
         for text in ['foo bar', 'zoom: 9999%', '{"settings":{"filter":"movie=/secret"}}']:

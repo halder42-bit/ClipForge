@@ -1,4 +1,4 @@
-# ClipForge 0.8.0
+# ClipForge 0.8.1
 
 Estudio privado de un solo usuario para convertir streams en clips y editar cada resultado. Interfaz HTML/CSS/JavaScript y motor Python con FFmpeg, Faster Whisper y yt-dlp. No incluye cuentas multiusuario ni base de datos SQL: guarda videos y JSON en volúmenes Docker.
 
@@ -27,7 +27,7 @@ La selección analiza **lo dicho**, no gestos, risas no transcritas, acciones vi
 
 ## Editar los resultados
 
-[Guía del editor 0.8.0](EDICION-0.8.0.md): plantillas completas con zoom y centro, PNG guardado, título y estilos de subtítulos reutilizables. Vista previa de composición; exportación vertical 1080×1920, horizontal 1920×1080 o cuadrada 1080×1080, 60 fps por defecto y 30 opcional. Original conserva su resolución hasta 1920 px. Las versiones editadas no reemplazan el clip ni su ZIP.
+[Guía del editor 0.8.0](EDICION-0.8.1.md): plantillas completas con zoom y centro, PNG guardado, título y estilos de subtítulos reutilizables. Vista previa de composición; exportación vertical 1080×1920, horizontal 1920×1080 o cuadrada 1080×1080, 60 fps por defecto y 30 opcional. Original conserva su resolución hasta 1920 px. Las versiones editadas no reemplazan el clip ni su ZIP.
 
 Importación local de recetas MD/TXT/JSON, con ajustes reconocidos y avisos. Referencias de video hasta 2 minutos/200 MB: análisis local de formato/cadencia/bandas o interpretación visual opcional con Gemini, limitada a 180 s. Siempre produce un borrador revisable; no recupera capas ni efectos exactos desde un MP4.
 
@@ -72,6 +72,6 @@ node test_editing_frontend.cjs
 node test_storage_frontend.cjs
 ```
 
-Requieren FFmpeg, DejaVu, Python y dependencias de transporte de `server/requirements.txt`. Las pruebas usan APIs/transcripciones simuladas y medios sintéticos; no sustituyen validar tus claves, enlaces y videos reales. Hay una diferencia preexistente en `test_z_export_pads_delayed_video_start` con FFmpeg 7.1.5: el inicio de la pista de video no satisface el relleno esperado; las cuatro pruebas de eventos A/V pasan. CI usa Ubuntu 24.04/FFmpeg 6.1.1. 0.8.0 amplía el render de ediciones individuales; no modifica el exportador de clips del análisis.
+Requieren FFmpeg, DejaVu, Python y dependencias de transporte de `server/requirements.txt`. Las pruebas usan APIs/transcripciones simuladas y medios sintéticos; no sustituyen validar tus claves, enlaces y videos reales. Hay una diferencia preexistente en `test_z_export_pads_delayed_video_start` con FFmpeg 7.1.5: el inicio de la pista de video no satisface el relleno esperado; las cuatro pruebas de eventos A/V pasan. CI usa Ubuntu 24.04/FFmpeg 6.1.1. 0.8.1 corrige la lectura de recetas Markdown descriptivas y muestra progreso durante la importación. 0.8.0 amplía el render de ediciones individuales; no modifica el exportador de clips del análisis.
 
 Guías antiguas: [archivo histórico](docs/historico/README.md). No deben usarse como configuración vigente.

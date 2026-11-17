@@ -1,6 +1,10 @@
-# Estado de ClipForge — 0.8.0
+# Estado de ClipForge — 0.8.1
 
 Base de la actualización: main 0.7.0, commit `3bb12edd7e0dc8a487e6551a7aeb0878a1d0c2ee`. Fecha de revisión: 2026-11-16.
+
+## Entrega 0.8.1
+
+Corrección tras probar una skill Markdown real: quita el énfasis del formato Markdown, reconoce nombres descriptivos de opciones como «Conservar todo» y «Original · hasta 1920 px», y conserva como avisos los ajustes que no pueda mapear en lugar de fallar la compilación. Barra de progreso explícita para la lectura. Regresión backend y navegador con el estilo mostrado por el usuario. v0.8.0 permanece recuperable.
 
 ## Entrega 0.8.0
 
