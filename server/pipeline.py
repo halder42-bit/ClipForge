@@ -6,7 +6,7 @@ from pathlib import Path
 from datetime import datetime, timezone
 
 _USAGE_LOCK = threading.RLock()
-_USAGE_PROVIDERS = ('gemini', 'groq', 'mistral', 'cloudflare', 'openrouter', 'openai')
+_USAGE_PROVIDERS = ('gemini', 'groq', 'cloudflare', 'openrouter', 'openai')
 
 def _empty_provider_usage():
     return {'requests': 0, 'prompt_tokens': 0, 'completion_tokens': 0, 'total_tokens': 0,
@@ -207,7 +207,6 @@ class FallbackRequired(ProcessingError):
 
 DEFAULT_MODELS = {
     'gemini':'gemini-2.5-flash', 'groq':'openai/gpt-oss-120b',
-    'mistral':'mistral-small-latest',
     'cloudflare':'@cf/mistralai/mistral-small-3.1-24b-instruct',
     'openrouter':'openrouter/free', 'openai':'gpt-4.1-mini',
 }
@@ -230,7 +229,7 @@ def provider_model(provider):
 
 def provider_chain():
     # The plural setting takes precedence; preserve old single-backup setups.
-    fallback = os.environ.get('AI_FALLBACK_PROVIDERS', os.environ.get('AI_FALLBACK_PROVIDER', 'groq,mistral,cloudflare,openrouter'))
+    fallback = os.environ.get('AI_FALLBACK_PROVIDERS', os.environ.get('AI_FALLBACK_PROVIDER', 'groq,cloudflare,openrouter'))
     ordered = [ai_provider()] + [p.strip().lower() for p in fallback.split(',') if p.strip()]
     return list(dict.fromkeys(p for p in ordered if provider_ready(p)))
 
@@ -244,6 +243,8 @@ def ai_ready():
 
 
 def validate_provider(provider):
+    if provider not in DEFAULT_MODELS:
+        raise ProcessingError('Proveedor no admitido. Configura AI_PROVIDER con un proveedor disponible.')
     model=provider_model(provider)
     if provider=='openrouter' and model!='openrouter/free' and not model.endswith(':free'):
         raise ProcessingError('OPENROUTER_MODEL debe ser openrouter/free o terminar en :free. No se permiten modelos de pago en este respaldo.')
@@ -379,8 +380,7 @@ def groq_response(payload, progress, on_usage=None, instructions=None):
 def compatible_response(provider, payload, progress, on_usage=None, instructions=None):
     from openai import OpenAI, APIStatusError, APIConnectionError
     validate_provider(provider)
-    urls={'mistral':'https://api.mistral.ai/v1',
-          'cloudflare':'https://api.cloudflare.com/client/v4/accounts/'+os.environ.get('CLOUDFLARE_ACCOUNT_ID','').strip()+'/ai/v1',
+    urls={'cloudflare':'https://api.cloudflare.com/client/v4/accounts/'+os.environ.get('CLOUDFLARE_ACCOUNT_ID','').strip()+'/ai/v1',
           'openrouter':'https://openrouter.ai/api/v1', 'openai':'https://api.openai.com/v1'}
     key_name='CLOUDFLARE_API_TOKEN' if provider=='cloudflare' else provider.upper()+'_API_KEY'
     body={'model':provider_model(provider), 'messages':[{'role':'system','content':instructions or INSTRUCTIONS},{'role':'user','content':payload}],
@@ -625,6 +625,3 @@ def process(folder, config, update):
         with zipfile.ZipFile(folder/'clips.zip','w',compression=zipfile.ZIP_STORED,allowZip64=True) as z:
             for c in clips: z.write(folder/c['file'],c['file'])
     update(status='complete',stage='complete',progress=100,message='Clips listos' if clips else 'No se encontraron coincidencias. Prueba otro criterio.',clips=clips)
-
-
-
