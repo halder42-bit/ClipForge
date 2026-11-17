@@ -101,7 +101,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 '''
     rows=[]
     cy=settings['caption_y'] if settings['caption_y']!=84 else {'top':16,'center':50,'bottom':84}[settings['position']]
-    placement=r'{\an5\pos('+str(width//2)+','+str(round(height*cy/100))+')}'
+    placement=r'{\an5}' if settings['caption']=='slide' else r'{\an5\pos('+str(width//2)+','+str(round(height*cy/100))+')}'
     def emit(a,b,text):
         if b>a:rows.append(f'Dialogue: 0,{ass_time(a)},{ass_time(b)},Default,,0,0,0,,{placement}{text}')
     for cue in cues:

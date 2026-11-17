@@ -64,6 +64,8 @@ Dialogue: {\\t(0,100,\\fscx100)}secret
             self.assertEqual((video['width'],video['height']),(1080,1920));self.assertEqual(video['avg_frame_rate'],'60/1')
             starts=[float(x.get('start_time',0)) for x in meta['streams']];self.assertLess(max(starts)-min(starts),.1)
             ass=(folder/'captions.ass').read_text();self.assertIn('Mi titulo',ass);self.assertIn('\\move',ass)
+            caption_line=next(line for line in ass.splitlines() if line.startswith('Dialogue: 0,'))
+            self.assertNotIn('\\pos',caption_line)  # ASS pos overrides move: never combine them.
             self.assertTrue((folder/'source.mp4').exists())
     def test_filler_removal_uses_word_times_even_without_captions(self):
         from test_editing import EditingTests
@@ -73,3 +75,15 @@ Dialogue: {\\t(0,100,\\fscx100)}secret
             with patch.object(e,'transcribe',return_value=[dict(start=.5,end=2,text='eh hola',words=words)]):
                 e.render(folder,dict(start=0,end=3,settings=editing.style(dict(caption='none',remove_fillers=True,filler_words='eh'))))
             state=json.loads((folder/'state.json').read_text());self.assertAlmostEqual(state['duration'],2.47,delta=.15)
+
+    def test_slide_animation_moves_text_in_real_frames(self):
+        with tempfile.TemporaryDirectory() as d:
+            ass=Path(d)/'animation.ass';out=Path(d)/'animation.mp4'
+            editing.write_ass(ass,[dict(start=0,end=1,text='ClipForge')],editing.style({'caption':'slide'}),320,568)
+            subprocess.run(['ffmpeg','-v','error','-f','lavfi','-i','color=c=black:s=320x568:r=60','-vf','ass='+str(ass),'-t','0.5','-c:v','libx264','-y',str(out)],check=True,capture_output=True)
+            def center(t):
+                frame=subprocess.run(['ffmpeg','-v','error','-ss',str(t),'-i',str(out),'-frames:v','1','-pix_fmt','gray','-f','rawvideo','-'],capture_output=True,check=True).stdout
+                rows=[sum(frame[i*320:(i+1)*320]) for i in range(568)]
+                self.assertGreater(sum(rows),0)
+                return sum(i*v for i,v in enumerate(rows))/sum(rows)
+            self.assertGreater(center(.035)-center(.15),8)
