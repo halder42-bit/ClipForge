@@ -1,4 +1,4 @@
-# ClipForge 0.7.1
+# ClipForge 0.7.2
 
 Estudio privado de un solo usuario para convertir streams en clips y editar cada resultado. Interfaz HTML/CSS/JavaScript y motor Python con FFmpeg, Faster Whisper y yt-dlp. No incluye cuentas multiusuario ni base de datos SQL: guarda videos y JSON en volúmenes Docker.
 
@@ -27,19 +27,21 @@ La selección analiza **lo dicho**, no gestos, risas no transcritas, acciones vi
 
 ## Editar los resultados
 
-[Guía del editor individual](EDICION-0.7.0.md) (vigente en 0.7.1; se conserva la ruta del documento).
+[Guía del editor individual](EDICION-0.7.0.md) (vigente en 0.7.2; se conserva la ruta del documento).
 
 Cada clip admite recorte manual desde 0,25 s, formato original (hasta 1920 px en el lado mayor), vertical 720×1280, cuadrado 1080×1080 u horizontal 1280×720; conservar todo con bandas o recortar al centro; subtítulos clásicos, pop o palabra destacada; normalización de audio opcional. Puedes importar SRT/VTT o generar subtítulos locales con Whisper. Se guarda una nueva versión MP4 sin reemplazar el clip ni el ZIP original.
 
-Las skills son recetas de ajustes validados: plantilla → ajustes de skill → cambios manuales de esa edición. Se pueden importar JSON o interpretar instrucciones con IA. La interpretación textual admite Gemini, Groq, Cloudflare y OpenRouter; Mistral sigue siendo respaldo del análisis de streams, no del intérprete de skills. Las referencias de hasta 2 minutos/200 MB se aproximan a partir de seis fotogramas con Gemini y se revisan antes de guardar.
+Las skills son recetas de ajustes validados: plantilla → ajustes de skill → cambios manuales de esa edición. Se pueden importar JSON o interpretar instrucciones con IA. La interpretación textual admite Gemini, Groq, Cloudflare y OpenRouter. Las referencias de hasta 2 minutos/200 MB se aproximan a partir de seis fotogramas con Gemini y se revisan antes de guardar.
 
 No incluye edición en grupo, música, B-roll, transiciones, seguimiento facial, zoom animado ni eliminación automática de silencios.
 
 ## Proveedores y consumo
 
-La cadena predeterminada es Gemini → Groq → Mistral → Cloudflare → OpenRouter. `AI_FALLBACK_PROVIDERS` prevalece sobre la antigua variable singular; vacío desactiva respaldos. Se omiten proveedores sin claves. Solo se usa el siguiente ante cuota agotada o fallo temporal; autenticación, configuración o respuesta inválida producen un error explícito. Los bloques ya completados se conservan para reintentar. OpenAI sigue disponible si se configura expresamente como principal.
+Desde 0.7.2 se retiró la integración directa con Mistral. Las listas de respaldo antiguas omiten automáticamente ese proveedor, aunque conserven su clave. Si era tu proveedor principal, cambia `AI_PROVIDER` por uno admitido. No necesitas editar una lista de respaldos antigua para actualizar. El modelo servido por Cloudflare conserva su configuración y utiliza exclusivamente la API y clave de Cloudflare.
 
-Mistral es **opcional**: deja `MISTRAL_API_KEY=` vacío para omitirlo. Su tarjeta de consumo aparece solo cuando el motor informa que está configurado; no se hacen solicitudes para mostrarla. El panel no representa saldo oficial: usa metadata de respuestas y, si defines presupuestos diarios, calcula estimaciones. Contadores diarios en UTC. La cuota de Cloudflare en neuronas no equivale a tokens. El backend también contabiliza OpenAI, sin tarjeta dedicada en la interfaz.
+La cadena predeterminada es Gemini → Groq → Cloudflare → OpenRouter. `AI_FALLBACK_PROVIDERS` prevalece sobre la antigua variable singular; vacío desactiva respaldos. Se omiten proveedores sin claves. Solo se usa el siguiente ante cuota agotada o fallo temporal; autenticación, configuración o respuesta inválida producen un error explícito. Los bloques ya completados se conservan para reintentar. OpenAI sigue disponible si se configura expresamente como principal.
+
+El panel no representa saldo oficial: usa metadata de respuestas y, si defines presupuestos diarios, calcula estimaciones. Contadores diarios en UTC. La cuota de Cloudflare en neuronas no equivale a tokens. El backend también contabiliza OpenAI, sin tarjeta dedicada en la interfaz.
 
 Modelos, claves e intervalos: `.env.example`. Configurar una clave no verifica su validez. `docker compose exec clipforge python server/check_providers.py` muestra configuración sin llamadas; añadir `--test` hace una solicitud real por proveedor. El uso de planes gratuitos depende de tu cuenta; ClipForge no controla la facturación. OpenRouter está restringido a rutas gratuitas.
 
@@ -72,6 +74,6 @@ node test_editing_frontend.cjs
 node test_storage_frontend.cjs
 ```
 
-Requieren FFmpeg, DejaVu, Python y dependencias de transporte de `server/requirements.txt`. Las pruebas usan APIs/transcripciones simuladas y medios sintéticos; no sustituyen validar tus claves, enlaces y videos reales. Hay una diferencia preexistente en `test_z_export_pads_delayed_video_start` con FFmpeg 7.1.5: el inicio de la pista de video no satisface el relleno esperado; las cuatro pruebas de eventos A/V pasan. CI usa Ubuntu 24.04/FFmpeg 6.1.1. 0.7.1 no cambia el exportador.
+Requieren FFmpeg, DejaVu, Python y dependencias de transporte de `server/requirements.txt`. Las pruebas usan APIs/transcripciones simuladas y medios sintéticos; no sustituyen validar tus claves, enlaces y videos reales. Hay una diferencia preexistente en `test_z_export_pads_delayed_video_start` con FFmpeg 7.1.5: el inicio de la pista de video no satisface el relleno esperado; las cuatro pruebas de eventos A/V pasan. CI usa Ubuntu 24.04/FFmpeg 6.1.1. 0.7.2 no cambia el exportador.
 
 Guías antiguas: [archivo histórico](docs/historico/README.md). No deben usarse como configuración vigente.

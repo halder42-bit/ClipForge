@@ -1,5 +1,12 @@
 # Historial de versiones
 
+## 0.7.2
+
+- Retirada la integración directa con Mistral: motor, respaldo predeterminado, configuración de ejemplo, tarjeta y consumo.
+- Las listas de respaldo heredadas omiten Mistral aunque aún tengan una clave; no se llama a su API. Se conserva la ocultación de claves antiguas en errores.
+- Pruebas actualizadas para Cloudflare/OpenRouter y regresión de configuraciones heredadas. No cambia el modelo configurado en Cloudflare, los datos ni el exportador.
+- La etiqueta v0.7.1 conserva la versión anterior para recuperación.
+
 ## 0.7.1
 
 - Borrar clips/streams elimina sus versiones editadas asociadas; se bloquea si hay ediciones activas o en cola.

@@ -5,17 +5,35 @@ import httpx
 from openai import OpenAI
 import pipeline
 
-ENV={'AI_PROVIDER':'gemini','AI_FALLBACK_PROVIDERS':'groq,mistral,cloudflare,openrouter',
-     'GEMINI_API_KEY':'g','GROQ_API_KEY':'q','MISTRAL_API_KEY':'mistral-secret',
+ENV={'AI_PROVIDER':'gemini','AI_FALLBACK_PROVIDERS':'groq,cloudflare,openrouter',
+     'GEMINI_API_KEY':'g','GROQ_API_KEY':'q',
      'CLOUDFLARE_ACCOUNT_ID':'a'*32,'CLOUDFLARE_API_TOKEN':'cf-secret','OPENROUTER_API_KEY':'or-secret'}
 SEG=[{'start':0,'end':10,'text':'Historia'},{'start':310,'end':320,'text':'Otra historia'}]
 EMPTY='{"clips":[]}'
 
 @patch.dict(os.environ,ENV,clear=True)
 class ProviderTests(unittest.TestCase):
+    def test_removed_provider_never_called_with_legacy_configuration(self):
+        with patch.dict(os.environ, {'MISTRAL_API_KEY':'legacy-secret', 'AI_FALLBACK_PROVIDERS':'groq,mistral,cloudflare,openrouter'}):
+            self.assertFalse(pipeline.provider_ready('mistral'))
+            self.assertEqual(pipeline.provider_chain(), ['gemini','groq','cloudflare','openrouter'])
+            self.assertNotIn('mistral', pipeline.usage_snapshot()['providers'])
+            self.assertNotIn('legacy-secret', pipeline.safe_detail(Exception('legacy-secret')))
+            with patch('openai.OpenAI') as client:
+                with self.assertRaisesRegex(pipeline.ProcessingError, 'Proveedor no admitido'):
+                    pipeline.compatible_response('mistral', 'text', lambda *a:None)
+                client.assert_not_called()
+            calls=[]
+            def backup(provider, *args):
+                calls.append(provider)
+                return EMPTY
+            with patch('pipeline.gemini_response', side_effect=pipeline.QuotaError('quota')), patch('pipeline.groq_response', side_effect=pipeline.QuotaError('quota')), patch('pipeline.compatible_response', side_effect=backup), patch('pipeline.time.sleep'):
+                pipeline.semantic_hits(SEG, 'historia', lambda *a:None)
+            self.assertEqual(calls, ['cloudflare','cloudflare'])
+
     def test_chain_skips_missing_and_deduplicates(self):
-        with patch.dict(os.environ,{'MISTRAL_API_KEY':'','AI_FALLBACK_PROVIDERS':'gemini,groq,mistral,cloudflare,openrouter,groq'}):
-            self.assertEqual(pipeline.provider_chain(),['gemini','groq','cloudflare','openrouter'])
+        with patch.dict(os.environ,{'GROQ_API_KEY':'','AI_FALLBACK_PROVIDERS':'gemini,groq,cloudflare,openrouter,groq'}):
+            self.assertEqual(pipeline.provider_chain(),['gemini','cloudflare','openrouter'])
     def test_primary_success_never_calls_backups(self):
         with patch('pipeline.gemini_response',return_value=EMPTY),patch('pipeline.groq_response') as groq,patch('pipeline.compatible_response') as backup,patch('pipeline.time.sleep'):
             pipeline.semantic_hits(SEG,'historia',lambda *a:None)
@@ -28,10 +46,10 @@ class ProviderTests(unittest.TestCase):
             return EMPTY
         with tempfile.TemporaryDirectory() as d,patch('pipeline.gemini_response',side_effect=[EMPTY,pipeline.QuotaError('quota')]) as g,patch('pipeline.groq_response',side_effect=pipeline.QuotaError('quota')),patch('pipeline.compatible_response',side_effect=backup),patch('pipeline.time.sleep'):
             pipeline.semantic_hits(SEG,'historia',lambda *a:None,Path(d))
-            self.assertEqual(calls,['mistral','cloudflare','openrouter'])
+            self.assertEqual(calls,['cloudflare','openrouter'])
             self.assertEqual(g.call_count,2)
             pipeline.semantic_hits(SEG,'historia',lambda *a:None,Path(d))
-            self.assertEqual(calls,['mistral','cloudflare','openrouter'])
+            self.assertEqual(calls,['cloudflare','openrouter'])
             self.assertEqual(g.call_count,2)
     def test_all_exhausted_keeps_failure(self):
         with patch('pipeline.gemini_response',side_effect=pipeline.QuotaError('quota')),patch('pipeline.groq_response',side_effect=pipeline.QuotaError('quota')),patch('pipeline.compatible_response',side_effect=pipeline.QuotaError('quota')):
@@ -45,7 +63,7 @@ class ProviderTests(unittest.TestCase):
         with patch.dict(os.environ,{'OPENROUTER_MODEL':'vendor/paid'}):
             with self.assertRaisesRegex(pipeline.ProcessingError,'pago'):pipeline.validate_provider('openrouter')
     def test_sdk_requests_and_token_accounting(self):
-        for provider,key,host in [('mistral','mistral-secret','api.mistral.ai'),('cloudflare','cf-secret','api.cloudflare.com'),('openrouter','or-secret','openrouter.ai')]:
+        for provider,key,host in [('cloudflare','cf-secret','api.cloudflare.com'),('openrouter','or-secret','openrouter.ai')]:
             with self.subTest(provider=provider):
                 def handler(req):
                     self.assertEqual(req.headers['authorization'],'Bearer '+key)
@@ -59,9 +77,9 @@ class ProviderTests(unittest.TestCase):
     def test_statuses_are_safe_and_specific(self):
         for code,kind in [(402,pipeline.QuotaError),(429,pipeline.QuotaError),(401,pipeline.ProcessingError),(403,pipeline.ProcessingError),(413,pipeline.RequestSizeError),(503,pipeline.FallbackRequired)]:
             with self.subTest(code=code):
-                with OpenAI(api_key='mistral-secret',max_retries=0,http_client=httpx.Client(transport=httpx.MockTransport(lambda r:httpx.Response(code,text='mistral-secret')))) as client,patch('openai.OpenAI',return_value=client),patch('pipeline.time.sleep'):
-                    with self.assertRaises(kind) as err:pipeline.compatible_response('mistral','x',lambda *a:None)
-                    self.assertNotIn('mistral-secret',str(err.exception))
+                with OpenAI(api_key='or-secret',max_retries=0,http_client=httpx.Client(transport=httpx.MockTransport(lambda r:httpx.Response(code,text='or-secret')))) as client,patch('openai.OpenAI',return_value=client),patch('pipeline.time.sleep'):
+                    with self.assertRaises(kind) as err:pipeline.compatible_response('openrouter','x',lambda *a:None)
+                    self.assertNotIn('or-secret',str(err.exception))
     def test_new_keys_redacted(self):
-        detail=pipeline.safe_detail(Exception('mistral-secret cf-secret or-secret'))
-        for key in ('mistral-secret','cf-secret','or-secret'):self.assertNotIn(key,detail)
+        detail=pipeline.safe_detail(Exception('cf-secret or-secret'))
+        for key in ('cf-secret','or-secret'):self.assertNotIn(key,detail)

@@ -1,6 +1,12 @@
-# Estado de ClipForge — 0.7.1
+# Estado de ClipForge — 0.7.2
 
 Base de la actualización: main 0.7.0, commit `3bb12edd7e0dc8a487e6551a7aeb0878a1d0c2ee`. Fecha de revisión: 2026-11-16.
+
+## Entrega 0.7.2
+
+Por petición del usuario se retira la integración directa con Mistral. Se eliminan el proveedor, la ruta API, el respaldo predeterminado, la configuración de ejemplo y la tarjeta. Las listas antiguas lo omiten incluso con una clave; su clave heredada sigue ocultándose en errores. Cloudflare conserva su modelo existente y su propia API. Se actualizan pruebas de transporte/fallback y se comprueba la exclusión con configuración heredada. Consultar CI de 0.7.2 para la validación completa. La versión 0.7.1 queda recuperable mediante su etiqueta.
+
+El registro que sigue documenta la entrega anterior 0.7.1.
 
 ## Decisiones del usuario
 
