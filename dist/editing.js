@@ -80,7 +80,7 @@
     job=j;clip=c;const mine=++epoch;loaded=false;duration=0;range={start:0,end:0};taskId=null;
     E('clipEditTitle').textContent=c.title||'Editar clip';E('editSubtitles').value='';E('clipEditVideo').removeAttribute('src');E('clipEditOutput').removeAttribute('src');
     E('clipEditDialog').showModal();step(1);drawRange();
-    try{if(!health?.individual_editing)throw Error('Actualiza el motor a 0.8.0 para editar clips.');await loadLibrary();const url=await signed(j.id,c.file);if(mine!==epoch)return;E('clipEditVideo').src=url;E('clipEditVideo').load();await versions();}
+    try{if(!health?.individual_editing)throw Error('Actualiza el motor a 0.8.1 para editar clips.');await loadLibrary();const url=await signed(j.id,c.file);if(mine!==epoch)return;E('clipEditVideo').src=url;E('clipEditVideo').load();await versions();}
     catch(e){if(mine===epoch)error(e);}
   }
   function close(){++assetEpoch;uploadXHR?.abort();busy(false);E('clipEditDialog').close();}
@@ -123,7 +123,7 @@
   E('addEditSkill').onclick=()=>asset('skills');E('addEditTemplate').onclick=()=>asset('templates');
   E('cancelEditAsset').onclick=()=>{++assetEpoch;uploadXHR?.abort();busy(false);step(2);};
   E('editSkillText').oninput=()=>{compiled=false;E('saveEditAsset').disabled=true;};
-  function busy(v){assetBusy=v;for(const id of ['compileEditSkill','analyzeEditReference','importSkillFile','importTemplateFile','editReference','editAssetName','editSkillText','editAssetSettings'])E(id).disabled=v;E('saveEditAsset').disabled=v||!compiled;show('editAssetProgress',v);}
+  function busy(v){assetBusy=v;if(v)E('editAssetProgress').removeAttribute('value');for(const id of ['compileEditSkill','analyzeEditReference','importSkillFile','importTemplateFile','editReference','editAssetName','editSkillText','editAssetSettings'])E(id).disabled=v;E('saveEditAsset').disabled=v||!compiled;show('editAssetProgress',v);}
   function assetSettings(value){
     E('editAssetSettings').value=JSON.stringify(value);E('editAssetControls').replaceChildren();
     const labels={aspect:'Formato',fit:'Encuadre',caption:'Subtítulos',position:'Posición',font_size:'Tamaño de letra',color:'Color del texto',highlight:'Color destacado',normalize:'Normalizar audio',zoom:'Zoom (%)',focus_x:'Centro horizontal (%)',focus_y:'Centro vertical (%)',title:'Título',title_y:'Altura título (%)',title_size:'Tamaño título',title_color:'Color título',logo_id:'ID de logo guardado',logo_x:'Logo horizontal (%)',logo_y:'Logo vertical (%)',logo_width:'Ancho logo (%)',remove_silence:'Eliminar silencios',silence_db:'Umbral (dB)',silence_min:'Silencio mínimo (s)',silence_padding:'Margen voz (s)',remove_fillers:'Eliminar muletillas',filler_words:'Lista de muletillas',fps:'FPS',caption_words:'Palabras por grupo',caption_y:'Altura subtítulos (%)',caption_outline:'Contorno',caption_shadow:'Sombra'};
@@ -143,19 +143,19 @@
       control.onchange=()=>{selected[key]=booleanKeys.includes(key)?control.checked:numberKeys.includes(key)?Number(control.value):control.value;E('editAssetSettings').value=JSON.stringify(selected);};label.append(control);E('editAssetControls').append(label);
     }
   }
-  async function watchAsset(id){
-    const mine=++assetEpoch,started=Date.now();
+  async function watchAsset(id,mine=++assetEpoch){
+    const started=Date.now();
     while(mine===assetEpoch){if(Date.now()-started>360000)throw Error('La consulta superó 6 minutos. Ya puedes volver al editor; el motor conserva la tarea. Revisa su conexión antes de reintentar.');const state=await api('/editing/tasks/'+id);if(mine!==assetEpoch)return;E('editAssetProgress').value=state.progress||0;E('editAssetStatus').textContent=state.message+' · '+Math.round(state.progress||0)+'%';
-      if(state.status==='failed')throw Error(state.message);
+      if(state.status==='failed')throw Error((state.message||'No se pudo interpretar la receta.').replace(/^(?:ValueError|TypeError|RuntimeError|Error):\s*/,''));
       if(state.status==='complete'){const result=state.result;if(!E('editAssetName').value&&result.name)E('editAssetName').value=result.name;assetSettings(result.settings);E('editAssetDescription').textContent=result.description||'';
         E('editAssetUnsupported').textContent=result.unsupported?.length?'No se aplicará: '+result.unsupported.join(' · '):'';referenceId=result.reference_id||null;compiled=true;return;}
       await new Promise(resolve=>setTimeout(resolve,1500));
     }
   }
-  E('compileEditSkill').onclick=async()=>{busy(true);try{const task=await jsonPost('/editing/compile-skill',{name:E('editAssetName').value,instructions:E('editSkillText').value});await watchAsset(task.id);}catch(e){E('editAssetStatus').textContent=e.message;}finally{busy(false);}};
+  E('compileEditSkill').onclick=async()=>{const mine=++assetEpoch;busy(true);try{const task=await jsonPost('/editing/compile-skill',{name:E('editAssetName').value,instructions:E('editSkillText').value});if(mine===assetEpoch)await watchAsset(task.id,mine);}catch(e){if(mine===assetEpoch)E('editAssetStatus').textContent=e.message;}finally{if(mine===assetEpoch)busy(false);}};
   async function importRecipe(input,kind){
     try{const f=input.files[0];if(!f)return;if(f.size>20000)throw Error('Máximo 20 KB por receta.');const text=await f.text();
-      if(!f.name.toLowerCase().endsWith('.json')){E('editSkillText').value=text;E('editAssetName').value=f.name.replace(/\.[^.]+$/,'');compiled=false;busy(true);try{const task=await jsonPost('/editing/compile-skill',{name:E('editAssetName').value,instructions:text});await watchAsset(task.id);}finally{busy(false);}return;}
+      if(!f.name.toLowerCase().endsWith('.json')){E('editSkillText').value=text;E('editAssetName').value=f.name.replace(/\.[^.]+$/,'');compiled=false;const mine=++assetEpoch;busy(true);try{const task=await jsonPost('/editing/compile-skill',{name:E('editAssetName').value,instructions:text});if(mine===assetEpoch)await watchAsset(task.id,mine);}finally{if(mine===assetEpoch)busy(false);}return;}
       const data=JSON.parse(text);if(!data||typeof data!=='object'||Array.isArray(data))throw Error('Receta JSON inválida.');
       E('editAssetName').value=data.name||f.name.replace(/\.[^.]+$/,'');assetSettings(data.settings||data);
       if(kind==='skills')E('editSkillText').value=data.instructions||'Aplicar los ajustes importados.';
@@ -166,13 +166,13 @@
   E('editReference').onchange=()=>{referenceId=null;const f=E('editReference').files[0];if(referenceURL)URL.revokeObjectURL(referenceURL);referenceURL=f?URL.createObjectURL(f):null;if(f){E('editReferenceVideo').src=referenceURL;show('editReferenceVideo',true);}};
   E('analyzeEditReference').onclick=async()=>{
     const f=E('editReference').files[0];if(!f){E('editAssetStatus').textContent='Selecciona primero un video de ejemplo.';return;}if(f.size>200*1024**2){E('editAssetStatus').textContent='La referencia debe pesar hasta 200 MB.';return;}
-    busy(true);let id=null,uploaded=false;
-    try{E('editAssetStatus').textContent='Subiendo referencia…';const task=await jsonPost('/editing/references',{name:E('editAssetName').value||f.name,mode:E('editReferenceMode').value||'local'});id=task.id;
+    const mine=++assetEpoch;busy(true);let id=null,uploaded=false;
+    try{E('editAssetStatus').textContent='Subiendo referencia…';const task=await jsonPost('/editing/references',{name:E('editAssetName').value||f.name,mode:E('editReferenceMode').value||'local'});id=task.id;if(mine!==assetEpoch){api('/editing/tasks/'+id,{method:'DELETE'}).catch(()=>{});return;}
       await new Promise((resolve,reject)=>{const xhr=new XMLHttpRequest();uploadXHR=xhr;xhr.open('PUT',base+'/editing/references/'+id+'/source');xhr.setRequestHeader('Authorization','Bearer '+token);xhr.timeout=600000;
         xhr.upload.onprogress=e=>{if(e.lengthComputable){E('editAssetProgress').value=e.loaded/e.total*100;E('editAssetStatus').textContent='Subiendo referencia · '+Math.round(e.loaded/e.total*100)+'%';}};
         xhr.onload=()=>{let data={};try{data=JSON.parse(xhr.responseText);}catch(e){}if(xhr.status>=200&&xhr.status<300)resolve();else reject(Error(data.error||'No se pudo subir.'));};xhr.onabort=xhr.onerror=xhr.ontimeout=()=>reject(Error('Se interrumpió la subida.'));xhr.send(f);});
-      uploaded=true;E('editAssetStatus').textContent='Analizando referencia…';await watchAsset(id);
-    }catch(e){E('editAssetStatus').textContent=e.message;if(id&&!uploaded)api('/editing/tasks/'+id,{method:'DELETE'}).catch(()=>{});}finally{busy(false);}
+      uploaded=true;if(mine!==assetEpoch)return;E('editAssetStatus').textContent='Analizando referencia…';await watchAsset(id,mine);
+    }catch(e){if(mine===assetEpoch)E('editAssetStatus').textContent=e.message;if(id&&!uploaded)api('/editing/tasks/'+id,{method:'DELETE'}).catch(()=>{});}finally{if(mine===assetEpoch)busy(false);}
   };
   E('saveEditAsset').onclick=async()=>{
     if(!compiled)return;E('saveEditAsset').disabled=true;

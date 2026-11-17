@@ -46,12 +46,12 @@ def local_recipe(text, validate):
     result={};unknown=[]
     aliases={'formato':'aspect','encuadre':'fit','escala':'zoom','zoom':'zoom','titulo':'title','texto superior':'title',
         'subtitulos':'caption','tamano de letra':'font_size','color':'color','posicion':'position','normalizar':'normalize',
-        'eliminar silencios':'remove_silence','eliminar muletillas':'remove_fillers','muletillas':'filler_words'}
+        'eliminar silencios':'remove_silence','eliminar espacios mudos':'remove_silence','espacios mudos':'remove_silence','eliminar muletillas':'remove_fillers','muletillas':'filler_words','normalizar volumen':'normalize','posicion de subtitulos':'position'}
     values={'9:16':'vertical','16:9':'landscape','1:1':'square','original':'original','centrado':'cover','llenar':'cover',
-        'conservar':'contain','pop':'pop','animados':'pop','palabra destacada':'karaoke','sin subtitulos':'none',
-        'clasicos':'plain','arriba':'top','abajo':'bottom','centro':'center','si':True,'true':True,'no':False,'false':False}
+        'conservar':'contain','conservar todo':'contain','original limpio':'original','original hasta 1920 px':'original','bandas negras':'contain','mantener todo':'contain','recortar al centro':'cover','llenar recortando':'cover','rellenar':'cover','zoom al centro':'cover','pop':'pop','animados':'pop','palabra destacada':'karaoke','sin subtitulos':'none',
+        'clasicos':'plain','animados pop':'pop','subtitulos animados':'pop','arriba':'top','abajo':'bottom','centro':'center','centrado':'center','si':True,'true':True,'no':False,'false':False}
     for line in text.splitlines():
-        line=line.strip().lstrip('-* ').strip()
+        line=re.sub(r'\*{1,2}|__|`','',line.strip().lstrip('-* ')).strip()
         if not line or line.startswith('#'):continue
         match=re.match(r'([^:]+):\s*(.+)',line)
         if match:
@@ -59,19 +59,31 @@ def local_recipe(text, validate):
             if key in EXTRA_DEFAULTS or key in ('aspect','fit','caption','font_size','color','highlight','position','normalize'):
                 if key not in ('title','filler_words','logo_id'):
                     normalized=plain(v);v=values.get(normalized,v)
-                    if isinstance(v,str) and re.fullmatch(r'-?\d+(?:[.,]\d+)?%?',v):v=float(v.rstrip('%').replace(',','.'))
+                    if key=='fit' and any(x in normalized for x in ('conservar todo','conservar el cuadro','sin recortar','mantener el video completo','bandas negras')):v='contain'
+                    if key=='fit' and any(x in normalized for x in ('centrar al hablante','centrar persona','recorte central','recortar al centro','rellenar','llenar el cuadro')):v='cover'
+                    if key=='aspect':
+                        normalized=plain(v)
+                        v='vertical' if '9:16' in normalized or normalized in ('vertical','portrait') else 'landscape' if '16:9' in normalized or normalized in ('horizontal','landscape') else 'square' if '1:1' in normalized or normalized in ('cuadrado','square') else 'original' if normalized.startswith('original') or normalized in ('auto','automatico') else v
+                    if key=='caption':
+                        normalized=plain(v)
+                        v='none' if normalized.startswith(('ninguno','sin subtitulo','desactivado')) else 'karaoke' if 'karaoke' in normalized or 'palabra destacada' in normalized else 'pop' if 'pop' in normalized or 'animad' in normalized else 'plain' if normalized in ('clasico','clasicos','normal','blanco') else v
+                    if isinstance(v,str) and re.fullmatch(r'-?\d+(?:[.,]\d+)?%?(?:px)?',v):v=float(re.sub(r'(?i)(%|px)$','',v).replace(',','.'))
+                try:validate({key:v},True)
+                except (ValueError,TypeError):
+                    unknown.append(f'Ajuste no reconocido en «{line[:180]}»; no se aplicó automáticamente.')
+                    continue
                 result[key]=v;continue
         t=plain(line);found=False
         for ratio,aspect in [('9:16','vertical'),('16:9','landscape'),('1:1','square')]:
             if ratio in t:result['aspect']=aspect;found=True
         m=re.search(r'(?:zoom|escala)\D{0,15}(\d+(?:[.,]\d+)?)\s*%',t)
         if m:result['zoom']=float(m[1].replace(',','.'));found=True
-        if re.search(r'(?:eliminar|quitar|cortar|sin) (?:los )?(?:silencios|espacios mudos)',t):result['remove_silence']=True;found=True
+        if re.search(r'(?:eliminar|quitar|cortar|sin) (?:los )?(?:silencios|espacios mudos|espacios muertos)',t):result['remove_silence']=True;found=True
         if re.search(r'(?:eliminar|quitar|sin) (?:las )?muletillas',t):result['remove_fillers']=True;found=True
         if 'subtitulo' in t:
             result['caption']='none' if 'sin subtitulo' in t else 'karaoke' if 'destacad' in t else 'pop' if 'pop' in t or 'animad' in t else 'plain';found=True
         # Natural language is not silently treated as an exact recipe.
-        unknown.append(('Revisar interpretación: ' if found else 'No interpretado: ')+line[:250])
+        if line and not found:unknown.append(('Revisar interpretación: ' if found else 'No interpretado: ')+line[:250])
     if not result:raise ValueError('No se reconocieron ajustes. Usa líneas como «formato: 9:16», «zoom: 316%», «subtitulos: pop» o importa un JSON exportado por ClipForge.')
     return dict(settings=validate(result,True),description='Interpretación local: revisa los ajustes antes de guardar.',unsupported=unknown[:30],provider='local')
 

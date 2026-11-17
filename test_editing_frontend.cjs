@@ -36,6 +36,13 @@ vm.createContext(context);vm.runInContext(fs.readFileSync('dist/editing.js','utf
  // Edit creates a new render, then exposes a signed output; failed polling is resumable.
  await E('clipEditRender').onclick();const post=requests.find(x=>x.path==='/editing/renders');const payload=JSON.parse(post.options.body);assert.equal(payload.start,0);assert.equal(payload.end,60);assert.equal(payload.skill_id,'custom');
  assert.match(E('clipEditDownload').href,/download=1/);assert.equal(E('clipEditOutput').classList.contains('hidden'),false);
+ // Leaving an in-flight recipe request must not overwrite a newly opened form.
+ const originalApi=context.api;let finishCompile;
+ context.api=(path,options)=>path==='/editing/compile-skill'?new Promise(resolve=>{finishCompile=resolve;}):originalApi(path,options);
+ E('addEditSkill').onclick();E('editSkillText').value='formato: 9:16';const pending=E('compileEditSkill').onclick();
+ E('cancelEditAsset').onclick();E('addEditTemplate').onclick();E('editAssetName').value='Nueva plantilla';finishCompile({id:'cancelled-request'});await pending;
+ assert.equal(E('editAssetName').value,'Nueva plantilla');assert.equal(E('saveEditAsset').disabled,false);
+ context.api=originalApi;
  fail=true;await E('resumeClipEdit').onclick();assert.equal(E('resumeClipEdit').classList.contains('hidden'),false);
  console.log('Individual editor checks passed: both markers, selection, recipe import/save, render and reconnect.');
 })().catch(e=>{console.error(e);process.exitCode=1});
