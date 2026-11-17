@@ -1,5 +1,17 @@
 # Historial de versiones
 
+## 0.8.0
+
+- Plantillas completas: zoom fijo 100–400%, centro ajustable, PNG persistente, título, estilos de subtítulos, limpieza y FPS. Vista previa de composición y exportación de ajustes JSON.
+- MD/TXT se interpretan localmente y muestran ajustes no reconocidos; se elimina la dependencia de IA para importar recetas. Consulta de tareas limitada y salida del formulario disponible.
+- Referencias: análisis local con progreso, e interpretación visual Gemini opcional en proceso aislado con límite de 180 s. Borrador revisable; no recuperación exacta de capas.
+- Detección de silencios por volumen y eliminación opcional de muletillas con Whisper local. Cortes comunes a audio/video y recálculo de subtítulos.
+- Biblioteca de estilos de subtítulos JSON/ASS adaptados, vista previa de texto, pop/karaoke/fade/slide, contorno/sombra y grupos de palabras configurables. No admite paquetes CapCut.
+- Salida 1080p a 60 fps por defecto, H.264 CRF 18 y AAC 192 kb/s. Original conserva dimensiones hasta 1920 px. No añade superresolución ni seguimiento facial.
+- Pruebas de render, sincronización, limpieza, importación, validación y bibliotecas; comprobación real en navegador en CI.
+
+Las recetas nuevas no son aplicables en 0.7.x. Las recetas anteriores y los originales no se modifican. v0.7.2 permanece recuperable. El exportador original de clips no cambia; persiste la diferencia conocida de FFmpeg 7.1.5.
+
 ## 0.7.2
 
 - Retirada la integración directa con Mistral: motor, respaldo predeterminado, configuración de ejemplo, tarjeta y consumo.

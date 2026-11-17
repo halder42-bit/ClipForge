@@ -1,0 +1,149 @@
+"""Local, data-only editing recipes and shared timeline/geometry helpers."""
+import json, math, re, unicodedata
+
+EXTRA_DEFAULTS = dict(zoom=100, focus_x=50, focus_y=50, title='', title_y=12,
+    title_size=48, title_color='#ffffff', logo_id='', logo_x=88, logo_y=12, logo_width=16,
+    remove_silence=False, silence_db=-35, silence_min=.5, silence_padding=.12,
+    remove_fillers=False, filler_words='eh, em, este, o sea', fps=60,
+    caption_words=4, caption_y=84, caption_outline=2, caption_shadow=1)
+BOUNDS = dict(zoom=(100,400), focus_x=(0,100), focus_y=(0,100), title_y=(5,95),
+    title_size=(20,100), logo_x=(0,100), logo_y=(0,100), logo_width=(3,40),
+    silence_db=(-60,-15), silence_min=(.2,3), silence_padding=(0,.5),
+    caption_words=(1,8), caption_y=(5,95), caption_outline=(0,8), caption_shadow=(0,8))
+CAPTION_KEYS = ('caption','font_size','color','highlight','position','caption_words','caption_y','caption_outline','caption_shadow')
+
+def extra_value(key, value):
+    if key in BOUNDS:
+        lo,hi=BOUNDS[key]
+        if isinstance(value,bool) or not isinstance(value,(int,float)) or not math.isfinite(value) or not lo<=value<=hi:
+            raise ValueError(f'{key}: usa un número entre {lo} y {hi}.')
+        return int(value) if key=='caption_words' else value
+    if key in ('remove_silence','remove_fillers'):
+        if not isinstance(value,bool):raise ValueError(key+': usa verdadero o falso.')
+    elif key=='fps':
+        if isinstance(value,bool) or value not in (30,60):raise ValueError('FPS debe ser 30 o 60.')
+    elif key in ('title','filler_words'):
+        if not isinstance(value,str) or len(value)>(140 if key=='title' else 200):raise ValueError('Texto demasiado largo: '+key)
+        value=value.replace('\n',' ').replace('\r',' ')
+    elif key=='title_color':
+        if not isinstance(value,str) or not re.fullmatch('#[a-fA-F0-9]{6}',value):raise ValueError('Color de título inválido.')
+    elif key=='logo_id':
+        if not isinstance(value,str) or (value and not re.fullmatch('[a-f0-9]{32}',value)):raise ValueError('Logo inválido.')
+    else:raise ValueError('Ajuste no admitido: '+key)
+    return value
+
+def plain(text):
+    return ''.join(c for c in unicodedata.normalize('NFD',text.lower()) if unicodedata.category(c)!='Mn')
+
+def local_recipe(text, validate):
+    if not isinstance(text,str) or not 1<=len(text)<=20000:raise ValueError('Usa instrucciones de hasta 20.000 caracteres.')
+    block=re.search(r'```(?:json)?\s*(\{.*?\})\s*```',text,re.S)
+    raw=block.group(1) if block else text.strip()
+    if raw.startswith('{'):
+        data=json.loads(raw)
+        if not isinstance(data,dict):raise ValueError('La receta debe ser un objeto.')
+        return dict(settings=validate(data.get('settings',data),True),description='Receta estructurada importada sin IA.',unsupported=[],provider='local')
+    result={};unknown=[]
+    aliases={'formato':'aspect','encuadre':'fit','escala':'zoom','zoom':'zoom','titulo':'title','texto superior':'title',
+        'subtitulos':'caption','tamano de letra':'font_size','color':'color','posicion':'position','normalizar':'normalize',
+        'eliminar silencios':'remove_silence','eliminar muletillas':'remove_fillers','muletillas':'filler_words'}
+    values={'9:16':'vertical','16:9':'landscape','1:1':'square','original':'original','centrado':'cover','llenar':'cover',
+        'conservar':'contain','pop':'pop','animados':'pop','palabra destacada':'karaoke','sin subtitulos':'none',
+        'clasicos':'plain','arriba':'top','abajo':'bottom','centro':'center','si':True,'true':True,'no':False,'false':False}
+    for line in text.splitlines():
+        line=line.strip().lstrip('-* ').strip()
+        if not line or line.startswith('#'):continue
+        match=re.match(r'([^:]+):\s*(.+)',line)
+        if match:
+            key=plain(match[1].strip());key=aliases.get(key,key);v=match[2].strip().strip('"')
+            if key in EXTRA_DEFAULTS or key in ('aspect','fit','caption','font_size','color','highlight','position','normalize'):
+                if key not in ('title','filler_words','logo_id'):
+                    normalized=plain(v);v=values.get(normalized,v)
+                    if isinstance(v,str) and re.fullmatch(r'-?\d+(?:[.,]\d+)?%?',v):v=float(v.rstrip('%').replace(',','.'))
+                result[key]=v;continue
+        t=plain(line);found=False
+        for ratio,aspect in [('9:16','vertical'),('16:9','landscape'),('1:1','square')]:
+            if ratio in t:result['aspect']=aspect;found=True
+        m=re.search(r'(?:zoom|escala)\D{0,15}(\d+(?:[.,]\d+)?)\s*%',t)
+        if m:result['zoom']=float(m[1].replace(',','.'));found=True
+        if re.search(r'(?:eliminar|quitar|cortar|sin) (?:los )?(?:silencios|espacios mudos)',t):result['remove_silence']=True;found=True
+        if re.search(r'(?:eliminar|quitar|sin) (?:las )?muletillas',t):result['remove_fillers']=True;found=True
+        if 'subtitulo' in t:
+            result['caption']='none' if 'sin subtitulo' in t else 'karaoke' if 'destacad' in t else 'pop' if 'pop' in t or 'animad' in t else 'plain';found=True
+        # Natural language is not silently treated as an exact recipe.
+        unknown.append(('Revisar interpretación: ' if found else 'No interpretado: ')+line[:250])
+    if not result:raise ValueError('No se reconocieron ajustes. Usa líneas como «formato: 9:16», «zoom: 316%», «subtitulos: pop» o importa un JSON exportado por ClipForge.')
+    return dict(settings=validate(result,True),description='Interpretación local: revisa los ajustes antes de guardar.',unsupported=unknown[:30],provider='local')
+
+def geometry(settings, width, height, out_w, out_h):
+    factor=(max if settings['fit']=='cover' else min)(out_w/width,out_h/height)*settings['zoom']/100
+    sw=max(2,math.ceil(width*factor/2)*2);sh=max(2,math.ceil(height*factor/2)*2)
+    pw=max(sw,out_w);ph=max(sh,out_h)
+    x=round((pw-out_w)*settings['focus_x']/100);y=round((ph-out_h)*settings['focus_y']/100)
+    return f'scale={sw}:{sh},pad={pw}:{ph}:(ow-iw)/2:(oh-ih)/2:color=black,crop={out_w}:{out_h}:{x}:{y},setsar=1'
+
+def keep_intervals(length, removals):
+    merged=[]
+    for a,b in sorted((max(0,a),min(length,b)) for a,b in removals):
+        if b-a<.02:continue
+        if merged and a<=merged[-1][1]+.02:merged[-1]=(merged[-1][0],max(b,merged[-1][1]))
+        else:merged.append((a,b))
+    keeps=[];pos=0
+    for a,b in merged:
+        if a-pos>=.04:keeps.append((pos,a))
+        pos=max(pos,b)
+    if length-pos>=.04:keeps.append((pos,length))
+    if not keeps or sum(b-a for a,b in keeps)<.25:raise ValueError('La limpieza quitaría todo el clip. Reduce la sensibilidad o desactívala.')
+    if len(keeps)>120:raise ValueError('Hay más de 120 cortes. Usa un tramo más corto o aumenta la duración mínima del silencio.')
+    return keeps
+
+def filler_intervals(cues, phrases):
+    words=[w for c in cues for w in c.get('words',[])]
+    normalize=lambda s:re.sub(r'[^\w\s]','',plain(s)).strip()
+    tokens=[normalize(w['word']) for w in words];cuts=[]
+    for phrase in phrases.split(','):
+        target=normalize(phrase).split()
+        if not target:continue
+        for i in range(len(words)-len(target)+1):
+            if tokens[i:i+len(target)]==target:
+                cuts.append((max(0,words[i]['start']-.015),words[i+len(target)-1]['end']+.015))
+    return cuts
+
+def remap_cues(cues, keeps):
+    out=[];offset=0
+    for a,b in keeps:
+        for c in cues:
+            x,y=max(a,c['start']),min(b,c['end'])
+            if y<=x:continue
+            words=[]
+            for w in c.get('words',[]):
+                u,v=max(a,w['start']),min(b,w['end'])
+                if v>u:words.append({**w,'start':offset+u-a,'end':offset+v-a})
+            out.append(dict(start=offset+x-a,end=offset+y-a,text=' '.join(w['word'] for w in words) if c.get('words') else c['text'],words=words))
+        offset+=b-a
+    return out
+
+def caption_recipe(text, validate):
+    """Import supported ASS appearance, never execute user ASS drawing/filter commands."""
+    if len(text)>200000:raise ValueError('Estilo: máximo 200 KB.')
+    if text.lstrip().startswith('{'):
+        data=json.loads(text);settings=validate(data.get('settings',data),True)
+        if any(k not in CAPTION_KEYS for k in settings):raise ValueError('El estilo solo puede contener ajustes de subtítulos.')
+        return dict(settings=settings,description='Estilo de subtítulos ClipForge.',unsupported=[])
+    match=re.search(r'^Style:\s*([^\n]+)',text,re.M)
+    if not match:raise ValueError('Importa JSON de ClipForge o ASS. Los paquetes propietarios de CapCut no son compatibles.')
+    header=re.search(r'\[V4\+ Styles\]\s*Format:\s*([^\n]+)',text,re.I)
+    if not header:raise ValueError('El archivo ASS no incluye formato de estilos V4+.')
+    row=dict(zip([x.strip().lower() for x in header[1].split(',')],[x.strip() for x in match[1].split(',')]))
+    res=re.search(r'PlayResX:\s*(\d+)',text);width=int(res[1]) if res else 720
+    def rgb(raw):
+        raw=raw.strip('&Hh').zfill(8)[-6:]
+        if not re.fullmatch('[a-fA-F0-9]{6}',raw):raise ValueError('Color ASS inválido.')
+        return '#'+raw[4:6]+raw[2:4]+raw[0:2]
+    align=int(row.get('alignment',2))
+    settings={'caption':'karaoke' if re.search(r'\\[kK][fo]?\d',text) else 'pop' if '\\t(' in text or '\\fad(' in text else 'plain',
+        'font_size':max(20,min(80,round(float(row.get('fontsize',42))*720/max(1,width)))),
+        'color':rgb(row.get('primarycolour','&H00FFFFFF')), 'highlight':rgb(row.get('secondarycolour','&H0043DCFF')),
+        'position':'top' if align>=7 else 'center' if align>=4 else 'bottom',
+        'caption_outline':max(0,min(8,float(row.get('outline',2)))), 'caption_shadow':max(0,min(8,float(row.get('shadow',1))))}
+    return dict(settings=validate(settings,True),description='Apariencia ASS adaptada a ClipForge.',unsupported=['Se usa DejaVu Sans. Animaciones, posiciones por evento y dibujos ASS se aproximan a los estilos admitidos; no se importan textos ni código externo.'])

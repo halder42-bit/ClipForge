@@ -31,13 +31,14 @@ class EditingTests(unittest.TestCase):
             again=editing.Editor(root,threading.RLock(),pool,'x'*24)
             self.assertEqual(json.loads((folder/'state.json').read_text())['status'],'failed')
             self.assertEqual(again.item('skills',record['id'])['name'],'Personal')
-    def test_reference_analysis_uses_frames_and_returns_reviewable_draft(self):
+    def test_reference_analysis_is_local_and_returns_reviewable_draft(self):
         with tempfile.TemporaryDirectory() as d,ThreadPoolExecutor(max_workers=1) as pool:
             e=editing.Editor(Path(d),threading.RLock(),pool,'x'*24);folder,state=e.task('reference')
             self.fixture(folder/'reference.video')
             with patch('editing.ask_recipe',return_value={'settings':{'aspect':'vertical'},'description':'Estilo','unsupported':['zoom'],'provider':'gemini'}) as ask:
                 e.analyze_reference(folder,'Ejemplo')
-                self.assertEqual(len(ask.call_args.args[2]),12)
+                ask.assert_not_called()
+                self.assertEqual(json.loads((folder/'state.json').read_text())['result']['provider'],'local')
                 data=json.loads((folder/'state.json').read_text());self.assertEqual(data['result']['reference_id'],folder.name)
                 self.assertIsNone(e.item('templates',folder.name)) # Must be explicitly reviewed/saved.
     @staticmethod
@@ -78,6 +79,30 @@ class EditingTests(unittest.TestCase):
                 with self.assertRaises(HTTPError):req('/editing/templates','POST',{'name':'bad','settings':{'font_size':-1}})
                 recipe=json.load(req('/editing/templates','POST',{'name':'Mía','settings':{'caption':'plain'}}))
                 self.assertEqual(recipe['settings']['caption'],'plain')
+                # Local Markdown compilation has a terminal state without provider keys.
+                task=json.load(req('/editing/compile-skill','POST',{'name':'MD','instructions':'formato: 9:16\nzoom: 316%'}))
+                for _ in range(100):
+                    parsed=json.load(req('/editing/tasks/'+task['id']))
+                    if parsed['status'] in ('complete','failed'):break
+                    time.sleep(.02)
+                self.assertEqual(parsed['status'],'complete',parsed)
+                self.assertEqual(parsed['result']['settings']['zoom'],316)
+                look=json.load(req('/editing/parse-caption-style','POST',{'text':'{"settings":{"caption":"fade","color":"#abcdef"}}'}))
+                saved=json.load(req('/editing/caption_styles','POST',{'name':'Mi animación','settings':look['settings']}))
+                self.assertEqual(json.load(req('/editing/library'))['caption_styles'][0]['id'],saved['id'])
+                with self.assertRaises(HTTPError):req('/editing/logos','POST',{'data':'not-base64'})
+                import base64
+                png=Path(d)/'logo.png'
+                subprocess.run(['ffmpeg','-v','error','-f','lavfi','-i','color=c=red:s=40x20','-frames:v','1','-y',str(png)],check=True,capture_output=True)
+                logo=json.load(req('/editing/logos','POST',{'name':'Mi logo','data':base64.b64encode(png.read_bytes()).decode()}))
+                self.assertTrue(json.load(req('/editing/logos/'+logo['id']))['data'].startswith('data:image/png;base64,'))
+                saved=json.load(req('/editing/templates','POST',{'name':'Plantilla completa','settings':{'zoom':316,'title':'Mi título','logo_id':logo['id'],'remove_silence':True,'fps':60}}))
+                self.assertEqual(saved['settings']['logo_id'],logo['id'])
+                self.assertEqual(saved['settings']['zoom'],316)
+                reference=json.load(req('/editing/references','POST',{'name':'Sin IA','mode':'local'}))
+                self.assertEqual(reference['status'],'uploading')
+                req('/editing/tasks/'+reference['id'],'DELETE')
+
             finally:server.shutdown();server.server_close();app.POOL.shutdown();app.PREVIEW_POOL.shutdown()
 
 if __name__=='__main__':unittest.main()
