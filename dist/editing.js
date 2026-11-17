@@ -31,8 +31,9 @@
     for(const [k,target] of [['skills','editSkill'],['templates','editTemplate']]){
       E(target).replaceChildren();for(const item of library[k]){const o=document.createElement('option');o.value=item.id;o.textContent=item.name;E(target).append(o);}
       E(target).value=kind===k?id:(k==='skills'?oldSkill||'clean':oldTemplate||'original');
+      if(!E(target).value)E(target).value=k==='skills'?'clean':'original';
     }
-    populateExtras();useRecipe();
+    populateExtras();useRecipe();updateDeleteButtons();
   }
   function drawRange(){
     const d=duration||1;
@@ -67,7 +68,7 @@
   E('clipEditVideo').onplay=()=>{if(E('clipEditVideo').currentTime<range.start||E('clipEditVideo').currentTime>=range.end)E('clipEditVideo').currentTime=range.start;};
   E('clipEditFull').onclick=()=>{range={start:0,end:duration};drawRange();};
   E('clipEditNext').onclick=()=>{if(loaded){step(2);E('clipEditVideo').currentTime=range.start;updatePreview();}};E('clipEditBack').onclick=()=>step(1);
-  E('editSkill').onchange=E('editTemplate').onchange=useRecipe;
+  E('editSkill').onchange=E('editTemplate').onchange=()=>{useRecipe();updateDeleteButtons();};
   E('clearEditSubtitles').onclick=()=>{E('editSubtitles').value='';};
   async function versions(){
     const mine=epoch,rows=await api('/editing/renders?job='+job.id+'&clip='+encodeURIComponent(clip.file));
@@ -80,7 +81,7 @@
     job=j;clip=c;const mine=++epoch;loaded=false;duration=0;range={start:0,end:0};taskId=null;
     E('clipEditTitle').textContent=c.title||'Editar clip';E('editSubtitles').value='';E('clipEditVideo').removeAttribute('src');E('clipEditOutput').removeAttribute('src');
     E('clipEditDialog').showModal();step(1);drawRange();
-    try{if(!health?.individual_editing)throw Error('Actualiza el motor a 0.8.1 para editar clips.');await loadLibrary();const url=await signed(j.id,c.file);if(mine!==epoch)return;E('clipEditVideo').src=url;E('clipEditVideo').load();await versions();}
+    try{if(!health?.individual_editing)throw Error('Actualiza el motor a 0.8.2 para editar clips.');await loadLibrary();const url=await signed(j.id,c.file);if(mine!==epoch)return;E('clipEditVideo').src=url;E('clipEditVideo').load();await versions();}
     catch(e){if(mine===epoch)error(e);}
   }
   function close(){++assetEpoch;uploadXHR?.abort();busy(false);E('clipEditDialog').close();}
@@ -121,6 +122,23 @@
     E('saveEditAsset').disabled=kind==='skills';
   }
   E('addEditSkill').onclick=()=>asset('skills');E('addEditTemplate').onclick=()=>asset('templates');
+  function updateDeleteButtons(){
+    if(!library)return;
+    for(const [kind,select] of [['skills','editSkill'],['templates','editTemplate']]){
+      const item=library[kind].find(x=>x.id===E(select).value);
+      E(kind==='skills'?'deleteEditSkill':'deleteEditTemplate').disabled=!item||!!item.builtin||assetBusy;
+    }
+  }
+  async function deleteRecipe(kind){
+    const select=kind==='skills'?'editSkill':'editTemplate',item=library?.[kind]?.find(x=>x.id===E(select).value),current=settings();
+    if(!item||item.builtin)return;
+    const label=kind==='skills'?'skill':'plantilla';
+    if(!confirm('¿Eliminar '+label+' «'+item.name+'» de forma permanente? No se podrá seleccionar en nuevas ediciones. Los clips y versiones ya exportados se conservarán.'))return;
+    const button=E(kind==='skills'?'deleteEditSkill':'deleteEditTemplate');button.disabled=true;
+    try{await api('/editing/'+kind+'/'+encodeURIComponent(item.id),{method:'DELETE'});await loadLibrary(kind,kind==='skills'?'clean':'original');fill(current);E('clipEditError').textContent='Se eliminó '+label+' «'+item.name+'». Los videos ya exportados se conservaron.';}
+    catch(e){E('clipEditError').textContent=e.message;updateDeleteButtons();}
+  }
+  E('deleteEditSkill').onclick=()=>deleteRecipe('skills');E('deleteEditTemplate').onclick=()=>deleteRecipe('templates');
   E('cancelEditAsset').onclick=()=>{++assetEpoch;uploadXHR?.abort();busy(false);step(2);};
   E('editSkillText').oninput=()=>{compiled=false;E('saveEditAsset').disabled=true;};
   function busy(v){assetBusy=v;show('editSkillProgress',(v||compiled)&&assetKind==='skills');if(v){E('editAssetProgress').removeAttribute('value');E('editSkillProgress').removeAttribute('value');}for(const id of ['compileEditSkill','analyzeEditReference','importSkillFile','importTemplateFile','editReference','editAssetName','editSkillText','editAssetSettings'])E(id).disabled=v;E('saveEditAsset').disabled=v||!compiled;show('editAssetProgress',v);}

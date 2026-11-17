@@ -334,6 +334,14 @@ class Editor:
                 if not p.is_file():raise ValueError('Logo no encontrado.')
                 h.reply({'data':'data:image/png;base64,'+base64.b64encode(p.read_bytes()).decode()});return True
             if method=='GET' and path=='/editing/library':h.reply({'skills':self.library('skills'),'templates':self.library('templates'),'caption_styles':self.library('caption_styles'),'logos':self.library('logos')});return True
+            saved_recipe=re.fullmatch(r'/editing/(skills|templates)/([a-f0-9]{32})',path)
+            if method=='DELETE' and saved_recipe:
+                kind,ident=saved_recipe.groups();recipe=self.home/kind/(ident+'.json')
+                with self.lock:
+                    if not recipe.is_file():
+                        h.reply({'error':'No se encontró una '+('skill' if kind=='skills' else 'plantilla')+' personal para eliminar.'},404);return True
+                    recipe.unlink()
+                h.reply({'ok':True});return True
             match=re.fullmatch(r'/editing/tasks/([a-f0-9]{32})',path)
             if method=='GET' and match:
                 p=self.home/'tasks'/match[1]/'state.json'
