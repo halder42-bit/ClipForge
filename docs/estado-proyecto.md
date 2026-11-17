@@ -1,6 +1,10 @@
-# Estado de ClipForge — 0.8.1
+# Estado de ClipForge — 0.8.2
 
 Base de la actualización: main 0.7.0, commit `3bb12edd7e0dc8a487e6551a7aeb0878a1d0c2ee`. Fecha de revisión: 2026-11-16.
+
+## Entrega 0.8.2
+
+- Añadida eliminación confirmada de skills y plantillas personales. Los elementos integrados no se pueden borrar; las ediciones renderizadas permanecen. Pruebas de API e interfaz cubren ambos casos.
 
 ## Entrega 0.8.1
 
@@ -45,7 +49,6 @@ Se intentó ejecutar Chromium real, pero el entorno rechazó la creación de su 
 
 - Investigar diferencias de relleno de video entre versiones de FFmpeg antes de tocar la sincronización.
 - Renovación de enlaces de preview que caducan mientras el editor está abierto.
-- Gestión de actualización/eliminación de recetas y plantillas.
 - Ruta heredada /clipforge-source.zip sin archivo en main.
 - Verificación visual real y medios/proveedores del usuario; dependencias reproducibles mediante fijación de versiones/imagen.
 

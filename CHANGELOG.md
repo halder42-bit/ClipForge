@@ -1,5 +1,11 @@
 # Historial de versiones
 
+## 0.8.2
+
+- Permite eliminar skills y plantillas personales desde el editor, con confirmación. Las recetas integradas quedan protegidas y los clips y exportaciones existentes se conservan.
+- El motor elimina la receta de la biblioteca y actualiza los selectores al terminar.
+- v0.8.1 permanece disponible para recuperación.
+
 ## 0.8.1
 
 - Corrige importación de Markdown con valores descriptivos, énfasis Markdown y frases como «Conservar todo». Los valores inválidos quedan como avisos revisables en vez de abortar la tarea.
