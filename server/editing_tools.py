@@ -42,7 +42,14 @@ def local_recipe(text, validate):
     if raw.startswith('{'):
         data=json.loads(raw)
         if not isinstance(data,dict):raise ValueError('La receta debe ser un objeto.')
-        return dict(settings=validate(data.get('settings',data),True),description='Receta estructurada importada sin IA.',unsupported=[],provider='local')
+        source=data.get('settings',data)
+        if not isinstance(source,dict):raise ValueError('Los ajustes de la receta deben ser un objeto.')
+        unsupported=[]
+        if isinstance(source.get('fit'),str) and source['fit'] not in ('contain','cover'):
+            unsupported.append(f'Encuadre no reconocido: «{source["fit"]}»; revísalo en la interfaz.')
+            source={k:v for k,v in source.items() if k!='fit'}
+        settings=validate(source,True)
+        return dict(settings=settings,description='Receta estructurada importada sin IA.',unsupported=unsupported,provider='local')
     result={};unknown=[]
     aliases={'formato':'aspect','encuadre':'fit','escala':'zoom','zoom':'zoom','titulo':'title','texto superior':'title',
         'subtitulos':'caption','tamano de letra':'font_size','color':'color','posicion':'position','normalizar':'normalize',
