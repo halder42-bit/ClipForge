@@ -1,6 +1,12 @@
-# Estado de ClipForge — 0.7.2
+# Estado de ClipForge — 0.8.0
 
 Base de la actualización: main 0.7.0, commit `3bb12edd7e0dc8a487e6551a7aeb0878a1d0c2ee`. Fecha de revisión: 2026-11-16.
+
+## Entrega 0.8.0
+
+Objetivo: convertir el editor individual en un flujo reutilizable. Se añaden zoom/centro, PNG y título, plantillas completas, estilos JSON/ASS, vista previa, limpieza temporal y exportación 1080p/60fps. Markdown se lee localmente; referencias tienen modo local o visual Gemini aislado y limitado. No se prometen reconstrucción exacta de capas, importación de paquetes CapCut ni seguimiento del hablante. Ver EDICION-0.8.0.md.
+
+Validación: pruebas nuevas con FFmpeg de logo/título, salida vertical60fps, silencios y audio/video, muletillas simuladas y remapeo de palabras; HTTP para importación/bibliotecas. Chromium local sigue rechazando sockets: CI incluye navegador real, importación Markdown, persistencia de plantillas/estilos, canvas y móvil, con capturas como artefactos. No se prueban APIs de pago, Whisper real ni el equipo del usuario. Consultar el resultado de CI antes de integrar. Las recetas de 0.8.0 no funcionan en 0.7.x; las anteriores no se sobrescriben.
 
 ## Entrega 0.7.2
 

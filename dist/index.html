@@ -1,5 +1,5 @@
-<!doctype html><html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><script src="theme.js?v=0.7.2-theme"></script><meta name="theme-color" content="#111512"><title>ClipForge · Stream Studio</title><link rel="stylesheet" href="style.css?v=0.7.2-theme"></head><body>
-<aside class="sidebar"><a class="brand" href="#"><span class="mark">▰</span> clipforge<span class="dot">.</span></a><div class="workspace"><span class="avatar">CF</span><div>Mi estudio<small>WORKSPACE PERSONAL</small></div></div><div class="navlabel">ESTUDIO</div><button class="nav active" id="newNav"><span>⊞</span> Crear clips</button><button class="nav" id="historyNav"><span>◷</span> Mis streams <span id="jobCount" class="count">0</span></button><div class="sidebottom"><div class="miniicon">↗</div><strong>Horas de stream.<br>Minutos que importan.</strong><p>Tu contenido, listo para compartir.</p><button class="nav" id="settingsNav">⚙ <span>Conexión del motor</span></button><small>CLIPFORGE STUDIO / V0.7.2</small></div></aside>
+<!doctype html><html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><script src="theme.js?v=0.8.0-theme"></script><meta name="theme-color" content="#111512"><title>ClipForge · Stream Studio</title><link rel="stylesheet" href="style.css?v=0.8.0-theme"></head><body>
+<aside class="sidebar"><a class="brand" href="#"><span class="mark">▰</span> clipforge<span class="dot">.</span></a><div class="workspace"><span class="avatar">CF</span><div>Mi estudio<small>WORKSPACE PERSONAL</small></div></div><div class="navlabel">ESTUDIO</div><button class="nav active" id="newNav"><span>⊞</span> Crear clips</button><button class="nav" id="historyNav"><span>◷</span> Mis streams <span id="jobCount" class="count">0</span></button><div class="sidebottom"><div class="miniicon">↗</div><strong>Horas de stream.<br>Minutos que importan.</strong><p>Tu contenido, listo para compartir.</p><button class="nav" id="settingsNav">⚙ <span>Conexión del motor</span></button><small>CLIPFORGE STUDIO / V0.8.0</small></div></aside>
 <main><header><div class="breadcrumb">Estudio <span>/</span> Crear clips</div><div class="header-actions"><button id="themeToggle" class="secondary theme-toggle" type="button" aria-pressed="false">Modo oscuro</button><button id="connection" class="connection"><i></i><span>Motor sin conectar</span> ↗</button></div></header><section class="heading"><div><div class="eyebrow"><span></span> DE STREAM A HIGHLIGHTS</div><h1>Encuentra tu próximo<br><em>gran momento.</em></h1><p>Elige qué buscar. Convierte horas de conversación<br class="desktop"> en clips que vale la pena compartir.</p></div><div class="heroart" aria-hidden="true"><div class="orbit"></div><div class="film one"><span>STREAM</span><div class="wave">▂▅▃▆▇▃▅▂▆▃▇▅▃▂</div><small>03:42:18</small></div><div class="film two"><span>✦ CLIP ENCONTRADO</span><div class="play">▶</div><small>00:45 <b>MP4 ↗</b></small></div><div class="spark">✳</div></div></section>
 <div class="steps"><span class="current"><b>01</b> Tu stream</span><i></i><span><b>02</b> Tu criterio</span><i></i><span><b>03</b> Tus clips</span></div>
 <section id="usagePanel" class="panel usage-panel">
@@ -33,15 +33,43 @@
 <section id="clipEditOptions" class="hidden">
 <div class="edit-options-grid"><div><label class="fieldlabel" for="editSkill">Skill de edición</label><select id="editSkill"></select><p id="editSkillInfo" class="hint"></p><button id="addEditSkill" class="secondary" type="button">+ Agregar skill</button></div>
 <div><label class="fieldlabel" for="editTemplate">Plantilla</label><select id="editTemplate"></select><p id="editTemplateInfo" class="hint"></p><button id="addEditTemplate" class="secondary" type="button">+ Agregar plantilla</button></div></div>
-<p class="hint">La skill aplica sus ajustes sobre la plantilla. Puedes cambiarlos aquí para esta edición.</p>
+<p class="hint">La plantilla guarda tu encuadre, zoom, logo, título, subtítulos y limpieza. La skill añade ajustes; puedes modificarlos antes de exportar.</p><div class="editor-preview-layout"><div><canvas id="editCanvas" width="540" height="960" aria-label="Vista previa aproximada del encuadre y los textos"></canvas><p class="hint">Vista previa de composición. Texto de ejemplo: «ClipForge». Revisa el MP4 final para comprobar cortes y sincronización.</p><button id="editPreviewFrame" class="secondary" type="button">Usar fotograma del inicio seleccionado</button></div><div>
 <div id="editStyleFields" class="edit-options-grid">
 <label>Formato<select id="editAspect"><option value="original">Original · hasta 1920 px</option><option value="vertical">Vertical · 9:16</option><option value="square">Cuadrado · 1:1</option><option value="landscape">Horizontal · 16:9</option></select></label>
 <label>Encuadre<select id="editFit"><option value="contain">Conservar todo · bandas negras</option><option value="cover">Llenar · recorte central</option></select></label>
-<label>Subtítulos<select id="editCaption"><option value="none">Sin subtítulos</option><option value="plain">Clásicos</option><option value="pop">Animados · pop</option><option value="karaoke">Dinámicos · palabra destacada</option></select></label>
+<label>Subtítulos<select id="editCaption"><option value="none">Sin subtítulos</option><option value="plain">Clásicos</option><option value="pop">Animados · pop</option><option value="karaoke">Dinámicos · palabra destacada</option><option value="fade">Entrada suave</option><option value="slide">Entrada desde abajo</option></select></label>
 <label>Posición<select id="editPosition"><option value="bottom">Abajo</option><option value="center">Centro</option><option value="top">Arriba</option></select></label>
 <label>Tamaño de letra<input id="editFontSize" type="number" min="20" max="80" value="42"></label>
 <label>Color del texto<input id="editColor" type="color" value="#ffffff"></label><label>Palabra destacada<input id="editHighlight" type="color" value="#ffdc43"></label>
-<label class="edit-check"><input id="editNormalize" type="checkbox"> Normalizar volumen</label></div>
+<label class="edit-check"><input id="editNormalize" type="checkbox"> Normalizar volumen</label><label>Zoom · % de la escala de encuadre<input id="editZoom" type="number" min="100" max="400" value="100" step="1"></label>
+<label>Centro horizontal · 0 izquierda / 100 derecha<input id="editFocusX" type="range" min="0" max="100" value="50"></label>
+<label>Centro vertical<input id="editFocusY" type="range" min="0" max="100" value="50"></label>
+<label>Título superior<input id="editTitle" maxlength="140" placeholder="Escribe el título de este clip"></label>
+<label>Altura del título · % desde arriba<input id="editTitleY" type="range" min="5" max="95" value="12"></label>
+<label>Tamaño del título<input id="editTitleSize" type="number" min="20" max="100" value="48"></label>
+<label>Color del título<input id="editTitleColor" type="color" value="#ffffff"></label>
+<label>Logo guardado<select id="editLogo"><option value="">Sin logo</option></select></label>
+<label>Cargar PNG · hasta 2 MB<input id="editLogoFile" type="file" accept="image/png,.png"></label>
+<label>Ancho del logo · % del lienzo<input id="editLogoWidth" type="number" min="3" max="40" value="16"></label>
+<label>Posición horizontal del logo<input id="editLogoX" type="range" min="0" max="100" value="88"></label>
+<label>Posición vertical del logo<input id="editLogoY" type="range" min="0" max="100" value="12"></label>
+<label>Palabras por grupo<input id="editCaptionWords" type="number" min="1" max="8" value="4"></label>
+<label>Altura de subtítulos · % desde arriba<input id="editCaptionY" type="range" min="5" max="95" value="84"></label>
+<label>Contorno de subtítulos<input id="editCaptionOutline" type="number" min="0" max="8" value="2"></label>
+<label>Sombra de subtítulos<input id="editCaptionShadow" type="number" min="0" max="8" value="1"></label>
+<label>Fotogramas por segundo<select id="editFPS"><option value="60">60 fps</option><option value="30">30 fps</option></select></label></div><p class="hint">Vertical: 1080×1920 · Horizontal: 1920×1080 · Cuadrado: 1080×1080. Original conserva su tamaño hasta 1920 px. 60 fps no recupera detalles ni movimiento ausentes en el original. Centra a la persona con los controles; no hay seguimiento automático.</p>
+<fieldset><legend>Limpieza del habla</legend><div class="edit-options-grid">
+<label class="edit-check"><input id="editRemoveSilence" type="checkbox"> Eliminar espacios mudos</label>
+<label>Umbral del silencio · dB<input id="editSilenceDB" type="number" min="-60" max="-15" value="-35"></label>
+<label>Silencio mínimo · segundos<input id="editSilenceMin" type="number" min="0.2" max="3" step="0.1" value="0.5"></label>
+<label>Margen alrededor de la voz · segundos<input id="editSilencePadding" type="number" min="0" max="0.5" step="0.01" value="0.12"></label>
+<label class="edit-check"><input id="editRemoveFillers" type="checkbox"> Eliminar muletillas (Whisper local)</label>
+<label>Palabras o frases separadas por comas<input id="editFillers" maxlength="200" value="eh, em, este, o sea"></label></div>
+<p class="hint">Silencios: detección por volumen, sin IA. Muletillas: coincidencias en la transcripción local; «este» también puede ser una palabra necesaria. Revisa los cortes antes de publicar.</p></fieldset>
+<label class="fieldlabel" for="editCaptionStyle">Estilo de subtítulos guardado</label><select id="editCaptionStyle"><option value="">Ajustes actuales</option></select>
+<button id="saveCaptionStyle" class="secondary" type="button">Guardar / importar estilo animado</button>
+<button id="saveCurrentTemplate" class="secondary" type="button">Guardar esta edición como plantilla</button>
+<button id="exportEditTemplate" class="secondary" type="button">Exportar ajustes JSON</button></div></div>
 <label class="fieldlabel" for="editSubtitles">Importar subtítulos · SRT o VTT (opcional)</label><input id="editSubtitles" type="file" accept=".srt,.vtt"><button id="clearEditSubtitles" class="secondary" type="button">Quitar archivo</button>
 <p id="editSubtitleInfo" class="hint">Sin archivo, Whisper genera los subtítulos localmente con tiempos por palabra. Los archivos importados deben usar los tiempos del clip completo, antes del recorte; la animación por palabra será aproximada.</p>
 <p class="hint">Puedes aplicar pop o resaltado dinámico tanto a subtítulos generados como importados.</p>
@@ -49,14 +77,14 @@
 </section>
 <section id="editAssetForm" class="hidden"><h3 id="editAssetTitle">Crear skill</h3>
 <label class="fieldlabel" for="editAssetName">Nombre</label><input id="editAssetName" maxlength="100">
-<div id="editSkillFields"><label class="fieldlabel" for="editSkillText">Instrucciones</label><textarea id="editSkillText" maxlength="6000" placeholder="Ej.: subtítulos blancos con palabras amarillas, entrada pop y volumen uniforme."></textarea>
-<label class="fieldlabel" for="importSkillFile">Importar instrucciones · TXT, MD o JSON</label><input id="importSkillFile" type="file" accept=".txt,.md,.json"><button id="compileEditSkill" class="secondary" type="button">Interpretar skill con IA</button></div>
+<div id="editSkillFields"><label class="fieldlabel" for="editSkillText">Instrucciones</label><textarea id="editSkillText" maxlength="20000" placeholder="Ej.: subtítulos blancos con palabras amarillas, entrada pop y volumen uniforme."></textarea>
+<label class="fieldlabel" for="importSkillFile">Importar instrucciones · TXT, MD o JSON</label><input id="importSkillFile" type="file" accept=".txt,.md,.json"><button id="compileEditSkill" class="secondary" type="button">Leer ajustes sin IA</button></div>
 <div id="editTemplateFields" class="hidden"><label class="fieldlabel" for="editReference">Video de ejemplo · hasta 2 minutos / 200 MB</label><input id="editReference" type="file" accept="video/*,.mp4,.mov,.mkv,.webm"><video id="editReferenceVideo" controls playsinline class="hidden"></video>
-<p class="hint">Gemini analizará seis fotogramas para proponer formato, colores y subtítulos. Es una aproximación editable; no copia música, transiciones ni animaciones complejas.</p><button id="analyzeEditReference" class="secondary" type="button">Desglosar video con IA</button>
-<label class="fieldlabel" for="importTemplateFile">Importar plantilla o estilo de subtítulos · JSON</label><input id="importTemplateFile" type="file" accept=".json"></div>
-<p>Los ajustes que guardes se aplicarán en las próximas ediciones. Revisa aquí la propuesta antes de guardarla.</p><div id="editAssetControls" class="edit-options-grid"></div><textarea id="editAssetSettings" hidden aria-hidden="true"></textarea>
+<p class="hint">El análisis local detecta dimensiones, cadencia y bandas negras. Propone el formato; completa el zoom, el PNG, el título y los subtítulos. Un video terminado no permite recuperar esas capas exactamente.</p><label>Método de análisis<select id="editReferenceMode"><option value="local">Local · formato y bandas, sin IA</option><option value="visual">Gemini · aproximar estilo visual (opcional)</option></select></label><p class="hint">Gemini envía seis fotogramas a tu proveedor y consume su cuota. Tiene un límite de 3 minutos; siempre revisa su propuesta.</p><button id="analyzeEditReference" class="secondary" type="button">Analizar video</button>
+<label class="fieldlabel" for="importTemplateFile">Importar plantilla · JSON, MD o TXT</label><input id="importTemplateFile" type="file" accept=".json,.md,.txt"></div>
+<div id="editCaptionStyleFields" class="hidden"><label class="fieldlabel" for="importCaptionStyle">Importar estilo · JSON ClipForge o ASS</label><input id="importCaptionStyle" type="file" accept=".json,.ass"><p class="hint">ASS se adapta a colores, tamaño y animaciones admitidas. Los paquetes propietarios de CapCut y sus efectos no son compatibles. Puedes guardar los ajustes actuales como estilo.</p></div><p>Los ajustes que guardes se aplicarán en las próximas ediciones. Revisa aquí la propuesta antes de guardarla.</p><div id="editAssetControls" class="edit-options-grid"></div><textarea id="editAssetSettings" hidden aria-hidden="true"></textarea>
 <p id="editAssetDescription"></p><p id="editAssetUnsupported" role="status"></p><p id="editAssetStatus" role="status" aria-live="polite"></p><progress id="editAssetProgress" max="100" class="hidden"></progress>
-<div class="trim-footer"><button id="cancelEditAsset" class="secondary" type="button">Volver</button><button id="saveEditAsset" class="primary" type="button">Guardar</button></div>
+<div class="trim-footer"><button id="cancelEditAsset" class="secondary" type="button">Volver / dejar de esperar</button><button id="saveEditAsset" class="primary" type="button">Guardar</button></div>
 </section>
 <section id="clipEditRenderState" class="hidden"><progress id="clipEditProgress" max="100" value="0"></progress><p id="clipEditProgressText" role="status" aria-live="polite"></p><button id="resumeClipEdit" class="secondary hidden" type="button">Consultar avance</button>
 <video id="clipEditOutput" class="hidden" controls playsinline></video><a id="clipEditDownload" class="primary hidden" download>↓ Descargar edición MP4</a><button id="clipEditAgain" class="secondary hidden" type="button">Crear otra versión</button></section>
@@ -85,4 +113,4 @@
 <div class="trim-selection-info"><strong id="trimLength">Selecciona un tramo</strong></div>
 <p id="trimError" role="alert"></p>
 <div class="trim-footer"><button id="trimCancel" class="secondary" type="button">Cancelar</button><button id="trimApply" class="primary" type="button">Guardar selección →</button></div>
-</dialog><script src="app.js?v=0.7.2-theme"></script><script src="editing.js?v=0.7.2"></script><script src="storage.js?v=0.7.2"></script></body></html>
+</dialog><script src="app.js?v=0.8.0-theme"></script><script src="editing.js?v=0.8.0"></script><script src="storage.js?v=0.8.0"></script></body></html>

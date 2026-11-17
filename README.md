@@ -1,4 +1,4 @@
-# ClipForge 0.7.2
+# ClipForge 0.8.0
 
 Estudio privado de un solo usuario para convertir streams en clips y editar cada resultado. Interfaz HTML/CSS/JavaScript y motor Python con FFmpeg, Faster Whisper y yt-dlp. No incluye cuentas multiusuario ni base de datos SQL: guarda videos y JSON en volúmenes Docker.
 
@@ -27,13 +27,11 @@ La selección analiza **lo dicho**, no gestos, risas no transcritas, acciones vi
 
 ## Editar los resultados
 
-[Guía del editor individual](EDICION-0.7.0.md) (vigente en 0.7.2; se conserva la ruta del documento).
+[Guía del editor 0.8.0](EDICION-0.8.0.md): plantillas completas con zoom y centro, PNG guardado, título y estilos de subtítulos reutilizables. Vista previa de composición; exportación vertical 1080×1920, horizontal 1920×1080 o cuadrada 1080×1080, 60 fps por defecto y 30 opcional. Original conserva su resolución hasta 1920 px. Las versiones editadas no reemplazan el clip ni su ZIP.
 
-Cada clip admite recorte manual desde 0,25 s, formato original (hasta 1920 px en el lado mayor), vertical 720×1280, cuadrado 1080×1080 u horizontal 1280×720; conservar todo con bandas o recortar al centro; subtítulos clásicos, pop o palabra destacada; normalización de audio opcional. Puedes importar SRT/VTT o generar subtítulos locales con Whisper. Se guarda una nueva versión MP4 sin reemplazar el clip ni el ZIP original.
+Importación local de recetas MD/TXT/JSON, con ajustes reconocidos y avisos. Referencias de video hasta 2 minutos/200 MB: análisis local de formato/cadencia/bandas o interpretación visual opcional con Gemini, limitada a 180 s. Siempre produce un borrador revisable; no recupera capas ni efectos exactos desde un MP4.
 
-Las skills son recetas de ajustes validados: plantilla → ajustes de skill → cambios manuales de esa edición. Se pueden importar JSON o interpretar instrucciones con IA. La interpretación textual admite Gemini, Groq, Cloudflare y OpenRouter. Las referencias de hasta 2 minutos/200 MB se aproximan a partir de seis fotogramas con Gemini y se revisan antes de guardar.
-
-No incluye edición en grupo, música, B-roll, transiciones, seguimiento facial, zoom animado ni eliminación automática de silencios.
+Limpieza de silencios por volumen con FFmpeg, sin IA; muletillas por coincidencia de palabras con Whisper local. Audio/video se cortan juntos y se recalculan tiempos de subtítulos. Revisa el resultado para evitar cortar palabras necesarias. Importa texto SRT/VTT y estilos JSON/ASS adaptados; los paquetes propietarios de CapCut no son compatibles. No hay seguimiento de hablantes, música, B-roll, transiciones complejas ni superresolución.
 
 ## Proveedores y consumo
 
@@ -74,6 +72,6 @@ node test_editing_frontend.cjs
 node test_storage_frontend.cjs
 ```
 
-Requieren FFmpeg, DejaVu, Python y dependencias de transporte de `server/requirements.txt`. Las pruebas usan APIs/transcripciones simuladas y medios sintéticos; no sustituyen validar tus claves, enlaces y videos reales. Hay una diferencia preexistente en `test_z_export_pads_delayed_video_start` con FFmpeg 7.1.5: el inicio de la pista de video no satisface el relleno esperado; las cuatro pruebas de eventos A/V pasan. CI usa Ubuntu 24.04/FFmpeg 6.1.1. 0.7.2 no cambia el exportador.
+Requieren FFmpeg, DejaVu, Python y dependencias de transporte de `server/requirements.txt`. Las pruebas usan APIs/transcripciones simuladas y medios sintéticos; no sustituyen validar tus claves, enlaces y videos reales. Hay una diferencia preexistente en `test_z_export_pads_delayed_video_start` con FFmpeg 7.1.5: el inicio de la pista de video no satisface el relleno esperado; las cuatro pruebas de eventos A/V pasan. CI usa Ubuntu 24.04/FFmpeg 6.1.1. 0.8.0 amplía el render de ediciones individuales; no modifica el exportador de clips del análisis.
 
 Guías antiguas: [archivo histórico](docs/historico/README.md). No deben usarse como configuración vigente.
