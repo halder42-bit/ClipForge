@@ -85,7 +85,7 @@ def local_recipe(text, validate):
             if ratio in t:result['aspect']=aspect;found=True
         m=re.search(r'(?:zoom|escala)\D{0,15}(\d+(?:[.,]\d+)?)\s*%',t)
         if m:result['zoom']=float(m[1].replace(',','.'));found=True
-        if re.search(r'(?:eliminar|quitar|cortar|sin) (?:los )?(?:silencios|espacios mudos|espacios muertos)',t):result['remove_silence']=True;found=True
+        if re.search(r'(?:eliminar|quitar|cortar|sin) (?:los )?(?:silencios|espacios mudos|espacios muertos)',t) or re.search(r'eliminacion(?: inteligente)? de (?:los )?(?:silencios|espacios mudos)',t):result['remove_silence']=True;found=True
         if re.search(r'(?:eliminar|quitar|sin) (?:las )?muletillas',t):result['remove_fillers']=True;found=True
         if 'subtitulo' in t:
             result['caption']='none' if 'sin subtitulo' in t else 'karaoke' if 'destacad' in t else 'pop' if 'pop' in t or 'animad' in t else 'plain';found=True

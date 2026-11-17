@@ -24,4 +24,5 @@ class RealSkillImportTests(unittest.TestCase):
         self.assertEqual(result['settings']['fit'],'contain')
         self.assertEqual(result['settings']['caption'],'pop')
         self.assertFalse(result['settings']['normalize'])
+        self.assertTrue(result['settings']['remove_silence'])
         self.assertTrue(result['unsupported'])
