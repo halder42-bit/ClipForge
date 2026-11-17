@@ -147,7 +147,7 @@
     const mine=++assetEpoch,started=Date.now();
     while(mine===assetEpoch){if(Date.now()-started>360000)throw Error('La consulta superó 6 minutos. Ya puedes volver al editor; el motor conserva la tarea. Revisa su conexión antes de reintentar.');const state=await api('/editing/tasks/'+id);if(mine!==assetEpoch)return;E('editAssetProgress').value=state.progress||0;E('editAssetStatus').textContent=state.message+' · '+Math.round(state.progress||0)+'%';
       if(state.status==='failed')throw Error(state.message);
-      if(state.status==='complete'){const result=state.result;assetSettings(result.settings);E('editAssetDescription').textContent=result.description||'';
+      if(state.status==='complete'){const result=state.result;if(!E('editAssetName').value&&result.name)E('editAssetName').value=result.name;assetSettings(result.settings);E('editAssetDescription').textContent=result.description||'';
         E('editAssetUnsupported').textContent=result.unsupported?.length?'No se aplicará: '+result.unsupported.join(' · '):'';referenceId=result.reference_id||null;compiled=true;return;}
       await new Promise(resolve=>setTimeout(resolve,1500));
     }
@@ -200,7 +200,7 @@
         const sw=v.videoWidth*factor,sh=v.videoHeight*factor;
         ctx.drawImage(v,sw<w?(w-sw)/2:-(sw-w)*s.focus_x/100,sh<h?(h-sh)/2:-(sh-h)*s.focus_y/100,sw,sh);
       }
-      if(logoImage){const lw=w*s.logo_width/100,lh=lw*logoImage.height/logoImage.width;ctx.drawImage(logoImage,(w-lw)*s.logo_x/100,(h-lh)*s.logo_y/100,lw,lh);}
+      if(logoImage){const scale=Math.min(w*s.logo_width/100/logoImage.width,h*.4/logoImage.height),lw=logoImage.width*scale,lh=logoImage.height*scale;ctx.drawImage(logoImage,(w-lw)*s.logo_x/100,(h-lh)*s.logo_y/100,lw,lh);}
       function text(t,y,size,color,scale=1){ctx.save();ctx.translate(w/2,y);ctx.scale(scale,scale);ctx.font=`bold ${size*w/720}px "DejaVu Sans",sans-serif`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.lineJoin='round';ctx.lineWidth=s.caption_outline*w/360;ctx.strokeStyle='#101010';ctx.fillStyle=color;ctx.shadowColor='#000';ctx.shadowBlur=s.caption_shadow;if(ctx.lineWidth)ctx.strokeText(t,0,0,w*.84);ctx.fillText(t,0,0,w*.84);ctx.restore();}
       if(s.title)text(s.title,h*s.title_y/100+s.title_size*w/1440,s.title_size,s.title_color);
       if(s.caption!=='none'){

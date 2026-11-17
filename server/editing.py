@@ -300,7 +300,7 @@ class Editor:
             logo=self.home/'logos'/(settings['logo_id']+'.png')
             if not logo.is_file():raise ValueError('El PNG de la plantilla ya no está disponible.')
             args+=['-i',str(logo)]
-            graph+=f";[1:v]scale={max(2,round(w*settings['logo_width']/100))}:-1[logo];[framed][logo]overlay=x=(W-w)*{settings['logo_x']/100}:y=(H-h)*{settings['logo_y']/100}:eof_action=repeat[branded]"
+            graph+=f";[1:v]scale={max(2,round(w*settings['logo_width']/100))}:{round(h*.4)}:force_original_aspect_ratio=decrease[logo];[framed][logo]overlay=x=(W-w)*{settings['logo_x']/100}:y=(H-h)*{settings['logo_y']/100}:eof_action=repeat[branded]"
             last='branded'
         if cues or settings['title']:
             ass=folder/'captions.ass';write_ass(ass,cues,settings,w,h,length)
