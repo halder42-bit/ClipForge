@@ -1,4 +1,4 @@
-# ClipForge 0.10.2
+# ClipForge 0.11.0
 
 Estudio privado de un solo usuario para convertir streams en clips y editar cada resultado. Interfaz HTML/CSS/JavaScript y motor Python con FFmpeg, Faster Whisper y yt-dlp. No incluye cuentas multiusuario ni base de datos SQL: guarda videos y JSON en volúmenes Docker.
 
@@ -27,13 +27,9 @@ La selección analiza **lo dicho**, no gestos, risas no transcritas, acciones vi
 
 ## Editar los resultados
 
-El asistente de calibración de plantillas muestra el video de referencia en una vista previa de salida. Ajusta los controles y arrastra el título y el PNG para ubicarlos; puedes crear una plantilla sin análisis de IA. El modo local mide formato, FPS y bandas, y la vista previa permite fijar manualmente el resto.
+El editor individual tiene dos pasos: selecciona el tramo del clip y elige una tarjeta de plantilla automática. La plantilla actual aplica formato vertical 9:16, recorte centrado y subtítulos dinámicos palabra por palabra. El original se conserva y la edición crea una versión nueva.
 
-[Guía de plantillas desde una referencia 0.10.0](EDICION-0.10.0.md). [Guía del editor 0.9.1](EDICION-0.9.1.md): elección exclusiva entre skill, plantilla o edición manual; ajustes de la skill editables antes de exportar; fondo de título cuadrado o redondeado que se adapta al texto; mayúsculas de subtítulos y logo de hasta 100%. Vista previa de composición; exportación vertical 1080×1920, horizontal 1920×1080 o cuadrada 1080×1080, 60 fps por defecto y 30 opcional. Original conserva su resolución hasta 1920 px. Las versiones editadas no reemplazan el clip ni su ZIP.
-
-Importación local de recetas MD/TXT/JSON, con ajustes reconocidos y avisos. Referencias de video hasta 2 minutos/200 MB: el análisis local detecta formato, cadencia y bandas; el análisis visual usa el proveedor principal y respaldos (Gemini, modelos visuales de Groq, Cloudflare, OpenRouter u OpenAI según configuración), con máximo de 10 s por proveedor visual y 60 s para toda la interpretación. Si falla la IA, se conserva la propuesta local. Solo se guardan los controles inferidos o marcados manualmente; los no detectados se omiten. Una plantilla sin estilo de subtítulos no agrega subtítulos al editar. La barra de progreso aparece debajo del botón de análisis. El PNG se selecciona aparte: el MP4 no conserva las capas originales ni el archivo del logo.
-
-Limpieza de silencios por volumen con FFmpeg, sin IA; muletillas por coincidencia de palabras con Whisper local. Audio/video se cortan juntos y se recalculan tiempos de subtítulos. Revisa el resultado para evitar cortar palabras necesarias. Importa texto SRT/VTT y estilos JSON/ASS adaptados; los paquetes propietarios de CapCut no son compatibles. No hay seguimiento de hablantes, música, B-roll, transiciones complejas ni superresolución.
+La tarjeta muestra una ilustración con las etiquetas «TÍTULO» y «LOGO» para representar la composición. Esas etiquetas son parte del dibujo: no se escriben como texto ni se superponen al MP4. En esta versión no hay selección de skills ni controles manuales por clip. [Guía de edición automática 0.11.0](EDICION-0.11.0.md). Las guías de versiones anteriores describen flujos históricos.
 
 ## Proveedores y consumo
 

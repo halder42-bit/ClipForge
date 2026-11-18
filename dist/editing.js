@@ -1,7 +1,7 @@
 /* Individual editor. Recipes are data, never executable browser code. */
 (()=>{
   const E=id=>document.getElementById(id);
-  let job=null,clip=null,library=null,range={start:0,end:0},duration=0,loaded=false,epoch=0,taskId=null,editMode='skill';
+  let job=null,clip=null,library=null,range={start:0,end:0},duration=0,loaded=false,epoch=0,taskId=null,editMode='template',selectedTemplateId='';
   let selectMode=false,selection=null,currentJob=null,assetKind=null,assetBusy=false,compiled=false,referenceId=null,referenceURL=null;
   const defaults={aspect:'original',fit:'contain',caption:'pop',font_size:42,color:'#ffffff',highlight:'#ffdc43',position:'bottom',normalize:false,zoom:100,focus_x:50,focus_y:50,title:'',title_y:12,title_size:48,title_color:'#ffffff',title_bg_enabled:false,title_bg_color:'#ffffff',title_bg_shape:'rounded',title_bg_fit:'fit',title_bg_opacity:100,title_bg_padding:18,logo_id:'',logo_x:88,logo_y:12,logo_width:16,remove_silence:false,silence_db:-35,silence_min:.5,silence_padding:.12,remove_fillers:false,filler_words:'eh, em, este, o sea',fps:60,caption_words:4,caption_y:84,caption_outline:2,caption_shadow:1,caption_case:'title'};
   const fields={aspect:'editAspect',fit:'editFit',caption:'editCaption',font_size:'editFontSize',color:'editColor',highlight:'editHighlight',position:'editPosition',normalize:'editNormalize',zoom:'editZoom',focus_x:'editFocusX',focus_y:'editFocusY',title:'editTitle',title_y:'editTitleY',title_size:'editTitleSize',title_color:'editTitleColor',title_bg_enabled:'editTitleBgEnabled',title_bg_color:'editTitleBgColor',title_bg_shape:'editTitleBgShape',title_bg_fit:'editTitleBgFit',title_bg_opacity:'editTitleBgOpacity',title_bg_padding:'editTitleBgPadding',logo_id:'editLogo',logo_x:'editLogoX',logo_y:'editLogoY',logo_width:'editLogoWidth',remove_silence:'editRemoveSilence',silence_db:'editSilenceDB',silence_min:'editSilenceMin',silence_padding:'editSilencePadding',remove_fillers:'editRemoveFillers',filler_words:'editFillers',fps:'editFPS',caption_words:'editCaptionWords',caption_y:'editCaptionY',caption_outline:'editCaptionOutline',caption_shadow:'editCaptionShadow',caption_case:'editCaptionCase'};
@@ -12,7 +12,7 @@
   const pause=()=>{E('clipEditVideo').pause();E('clipEditOutput').pause();E('editReferenceVideo').pause();};
   function step(n){
     pause();for(const [id,k] of [['clipEditTrim',1],['clipEditOptions',2],['editAssetForm',3],['clipEditRenderState',4]])show(id,n===k);
-    E('editStepLabel').textContent=({1:'1 · Selecciona el tramo',2:'2 · Configura la edición',3:'Biblioteca de edición',4:'3 · Tu clip editado'})[n];error('');if(n===2)updatePreview();
+    E('editStepLabel').textContent=({1:'1 · Selecciona el tramo',2:'2 · Elige una plantilla',3:'Biblioteca de edición',4:'3 · Tu clip editado'})[n];error('');if(n===2)updatePreview();
   }
   const booleanKeys=['normalize','remove_silence','remove_fillers','title_bg_enabled'];
   const numberKeys=Object.keys(defaults).filter(k=>typeof defaults[k]==='number');
@@ -21,23 +21,37 @@
   function settings(){const s={};for(const [k,id] of Object.entries(fields))s[k]=booleanKeys.includes(k)?E(id).checked:numberKeys.includes(k)?Number(E(id).value):E(id).value;return s;}
   function fill(s){s={...defaults,...s};for(const [k,id] of Object.entries(fields)){if(booleanKeys.includes(k))E(id).checked=!!s[k];else E(id).value=s[k];}updatePreview();}
   function useRecipe(){
-    const skill=library.skills.find(x=>x.id===E('editSkill').value),template=library.templates.find(x=>x.id===E('editTemplate').value);
-    const chosen=editMode==='skill'?skill:editMode==='template'?template:null;
+    const skill=library.skills.find(x=>x.id===E('editSkill').value),template=library.templates.find(x=>x.id===selectedTemplateId);
+    const chosen=template;
+    E('editTemplate').value=chosen?.id||'';
     fill({...defaults,...chosen?.settings});
-    show('skillModeFields',editMode==='skill');show('templateModeFields',editMode==='template');show('editStyleFields',editMode!=='template');
+    show('skillModeFields',false);show('templateModeFields',false);show('editStyleFields',false);
     E('editSkillInfo').textContent=skill?'Los ajustes de la skill ya están cargados. Puedes afinarlos en los controles antes de exportar.':'';
     E('editTemplateInfo').textContent=template?'Esta plantilla aplica sus ajustes guardados como un estilo completo.':'';
-    E('editModeInfo').textContent=editMode==='skill'?'La skill precarga los controles manuales; puedes modificarlos para este clip.':editMode==='template'?'Se aplicará únicamente la plantilla seleccionada.':'Configura el clip desde cero con los controles manuales.';
+    E('editModeInfo').textContent=chosen?'Se aplicará «'+chosen.name+'». La ilustración es una referencia visual: «TÍTULO» y «LOGO» no se añaden al video.':'Elige la tarjeta para usar la plantilla vertical. La ilustración es una referencia visual; «TÍTULO» y «LOGO» no se añaden al video.';
+    E('clipEditRender').disabled=!chosen;renderTemplateCards();
     updateDeleteButtons();
+  }
+  function renderTemplateCards(){
+    const root=E('templateCards');if(!root)return;root.replaceChildren();
+    const item=library?.templates?.find(x=>x.id==='vertical')||library?.templates?.[0];
+    if(!item){root.textContent='No hay una plantilla vertical disponible todavía.';E('clipEditRender').disabled=true;return;}
+    const isSelected=selectedTemplateId===item.id,card=document.createElement('button');card.type='button';card.className='template-card'+(isSelected?' selected':'');card.setAttribute('role','radio');card.setAttribute('aria-checked',String(isSelected));card.setAttribute('aria-label','Seleccionar plantilla '+item.name);
+    const art=document.createElement('img');art.className='template-card-art';art.src='/template-vertical.svg?v=0.11.0';art.alt='Ilustración vertical: título arriba, una persona en el video y LOGO abajo';
+    const info=document.createElement('span');info.className='template-card-info';const name=document.createElement('strong');name.textContent=item.id==='vertical'?'Vertical · subtítulos dinámicos':item.name;
+    const details=document.createElement('span');details.className='template-card-tags';details.textContent='9:16  ·  Recorte centrado  ·  Subtítulos palabra por palabra';
+    const selected=document.createElement('span');selected.className='template-card-selected';selected.textContent=isSelected?'✓ Seleccionada':'Elegir plantilla';info.append(name,details,selected);card.append(art,info);
+    card.onclick=()=>{selectedTemplateId=item.id;E('editTemplate').value=item.id;useRecipe();};root.append(card);
   }
   async function loadLibrary(kind,id){
     const oldSkill=E('editSkill').value,oldTemplate=E('editTemplate').value;
     library=await api('/editing/library');
     for(const [k,target] of [['skills','editSkill'],['templates','editTemplate']]){
       E(target).replaceChildren();for(const item of library[k]){const o=document.createElement('option');o.value=item.id;o.textContent=item.name;E(target).append(o);}
-      E(target).value=kind===k?id:(k==='skills'?oldSkill||'clean':oldTemplate||'original');
-      if(!E(target).value)E(target).value=k==='skills'?'clean':'original';
+      E(target).value=kind===k?id:(k==='skills'?oldSkill||'clean':oldTemplate||selectedTemplateId||'');
+      if(!E(target).value&&k==='skills')E(target).value='clean';
     }
+    selectedTemplateId=E('editTemplate').value||'';
     populateExtras();useRecipe();updateDeleteButtons();
   }
   function drawRange(){
@@ -84,7 +98,7 @@
   }
   async function open(j,c){
     if(assetBusy){message('Espera a que termine la importación de la receta.');return;}
-    job=j;clip=c;const mine=++epoch;loaded=false;duration=0;range={start:0,end:0};taskId=null;
+    job=j;clip=c;selectedTemplateId='';E('editTemplate').value='';E('clipEditRender').disabled=true;const mine=++epoch;loaded=false;duration=0;range={start:0,end:0};taskId=null;
     E('clipEditTitle').textContent=c.title||'Editar clip';E('editSubtitles').value='';E('clipEditVideo').removeAttribute('src');E('clipEditOutput').removeAttribute('src');
     E('clipEditDialog').showModal();step(1);drawRange();
     try{if(!health?.individual_editing)throw Error('Actualiza el motor a 0.9.1 para editar clips.');await loadLibrary();const url=await signed(j.id,c.file);if(mine!==epoch)return;E('clipEditVideo').src=url;E('clipEditVideo').load();await versions();}
@@ -115,7 +129,7 @@
   E('clipEditRender').onclick=async()=>{
     E('clipEditRender').disabled=true;error('');
     try{let subtitles='';const file=E('editSubtitles').files[0];if(file){if(file.size>200000)throw Error('Subtítulos: máximo 200 KB.');subtitles=await file.text();}
-      const state=await jsonPost('/editing/renders',{job_id:job.id,clip:clip.file,start:range.start,end:range.end,edit_mode:editMode,skill_id:editMode==='skill'?E('editSkill').value:'',template_id:editMode==='template'?E('editTemplate').value:'',overrides:editMode==='template'?{}:settings(),subtitles});
+      const state=await jsonPost('/editing/renders',{job_id:job.id,clip:clip.file,start:range.start,end:range.end,edit_mode:'template',template_id:selectedTemplateId||E('editTemplate').value,overrides:{},subtitles});
       taskId=state.id;step(4);await watchRender(taskId,++epoch);
     }catch(e){error(e);}finally{E('clipEditRender').disabled=false;}
   };
