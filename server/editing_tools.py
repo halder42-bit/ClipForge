@@ -4,7 +4,7 @@ import json, math, re, unicodedata
 EXTRA_DEFAULTS = dict(zoom=100, focus_x=50, focus_y=50, title='', title_y=12,
     title_size=48, title_color='#ffffff', title_bg_enabled=False, title_bg_color='#ffffff',
     title_bg_shape='rounded', title_bg_fit='fit', title_bg_opacity=100, title_bg_padding=18,
-    logo_id='', logo_x=88, logo_y=12, logo_width=16,
+    logo_id='', logo_x=88, logo_y=12, logo_width=16, logo_placement='overlay',
     remove_silence=False, silence_db=-35, silence_min=.5, silence_padding=.12,
     remove_fillers=False, filler_words='eh, em, este, o sea', fps=60,
     caption_words=4, caption_y=84, caption_outline=2, caption_shadow=1, caption_case='title')
@@ -38,6 +38,8 @@ def extra_value(key, value):
         if value not in ('fit','wide'):raise ValueError('Ancho de fondo del título inválido.')
     elif key=='logo_id':
         if not isinstance(value,str) or (value and not re.fullmatch('[a-f0-9]{32}',value)):raise ValueError('Logo inválido.')
+    elif key=='logo_placement':
+        if value not in ('overlay','below_video'):raise ValueError('Ubicación del logo inválida.')
     else:raise ValueError('Ajuste no admitido: '+key)
     return value
 

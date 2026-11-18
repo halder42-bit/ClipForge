@@ -1,5 +1,11 @@
 # Historial de versiones
 
+## 0.12.3
+
+- Incorpora el logo PNG KICK FuegoB23 a la plantilla **Clips Fuego Sencillos**.
+- Mantiene el video completo centrado y coloca el logo debajo, con una separación del 10% de la altura del video y un ancho equivalente al 100% del lienzo 9:16.
+- Actualiza la tarjeta de la plantilla para mostrar el logo real.
+
 ## 0.12.2
 
 - Corrige las pausas que quedaban dentro de una misma frase en **Clips Fuego Sencillos**. El editor mide los intervalos de voz directamente en el audio y corta también el video en esos puntos.

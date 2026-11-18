@@ -28,7 +28,7 @@
     show('skillModeFields',false);show('templateModeFields',false);show('editStyleFields',false);
     E('editSkillInfo').textContent=skill?'Los ajustes de la skill ya están cargados. Puedes afinarlos en los controles antes de exportar.':'';
     E('editTemplateInfo').textContent=template?'Esta plantilla aplica sus ajustes guardados como un estilo completo.':'';
-    E('editModeInfo').textContent=chosen?'Se aplicará «'+chosen.name+'»: video completo centrado en 9:16, pausas sin voz recortadas localmente y subtítulos blancos en MAYÚSCULAS de hasta 2 palabras dentro del video. «TÍTULO» y «LOGO» solo aparecen en la ilustración.':'Elige la plantilla para aplicar su edición automática. «TÍTULO» y «LOGO» solo aparecen en la ilustración.';
+    E('editModeInfo').textContent=chosen?'Se aplicará «'+chosen.name+'»: video completo centrado en 9:16, pausas sin voz recortadas localmente y subtítulos blancos en MAYÚSCULAS de hasta 2 palabras dentro del video. El logo KICK FuegoB23 va centrado debajo, al 100% del ancho del lienzo y con un espacio del 10% de la altura del video.':'Elige la plantilla para aplicar su edición automática. Incluye el logo KICK FuegoB23 centrado debajo del video.';
     E('clipEditRender').disabled=!chosen;renderTemplateCards();
     updateDeleteButtons();
   }
@@ -37,9 +37,9 @@
     const item=library?.templates?.find(x=>x.id==='vertical')||library?.templates?.[0];
     if(!item){root.textContent='No hay una plantilla disponible todavía.';E('clipEditRender').disabled=true;return;}
     const isSelected=selectedTemplateId===item.id,card=document.createElement('button');card.type='button';card.className='template-card'+(isSelected?' selected':'');card.setAttribute('role','radio');card.setAttribute('aria-checked',String(isSelected));card.setAttribute('aria-label','Seleccionar plantilla '+item.name);
-    const art=document.createElement('img');art.className='template-card-art';art.src='/template-vertical.svg?v=0.12.2';art.alt='Plantilla 9:16 con video completo centrado, título cerca del fotograma y subtítulos blancos en la imagen';
+    const art=document.createElement('img');art.className='template-card-art';art.src='/template-vertical.svg?v=0.12.3';art.alt='Plantilla 9:16 con video completo centrado y el logo KICK FuegoB23 debajo';
     const info=document.createElement('span');info.className='template-card-info';const name=document.createElement('strong');name.className='template-card-name';name.textContent=item.name;
-    const details=document.createElement('span');details.className='template-card-tags';details.textContent='9:16 · Video completo centrado · Silencios eliminados donde no hay voz · Subtítulos blancos en MAYÚSCULAS (máx. 2 palabras)';
+    const details=document.createElement('span');details.className='template-card-tags';details.textContent='9:16 · Video completo · Logo FuegoB23 al 100% debajo · Silencios eliminados · Subtítulos blancos';
     const selected=document.createElement('span');selected.className='template-card-selected';selected.textContent=isSelected?'✓ Seleccionada':'Elegir plantilla';info.append(name,details,selected);card.append(art,info);
     card.onclick=()=>{selectedTemplateId=item.id;E('editTemplate').value=item.id;useRecipe();};root.append(card);
   }
