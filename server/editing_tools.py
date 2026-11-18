@@ -141,6 +141,40 @@ def keep_intervals(length, removals):
     if len(keeps)>120:raise ValueError('Hay más de 120 cortes. Usa un tramo más corto o aumenta la duración mínima del silencio.')
     return keeps
 
+def speech_gap_removals(length, cues, min_silence, padding):
+    """Cut gaps between locally detected speech intervals while preserving a voice margin."""
+    if not math.isfinite(length) or length<=0:return []
+    min_silence=max(0,float(min_silence));padding=max(0,float(padding))
+    intervals=[]
+    for cue in cues:
+        try:start,end=float(cue['start']),float(cue['end'])
+        except (KeyError,TypeError,ValueError):continue
+        if not math.isfinite(start) or not math.isfinite(end):continue
+        start=max(0,min(length,start));end=max(0,min(length,end))
+        if end>start:intervals.append((start,end))
+    if not intervals:return []
+    intervals.sort()
+    merged=[]
+    for start,end in intervals:
+        if merged and start-merged[-1][1]<min_silence:
+            merged[-1]=(merged[-1][0],max(merged[-1][1],end))
+        else:merged.append((start,end))
+    removals=[]
+    first=merged[0][0]
+    if first>=min_silence:
+        end=max(0,first-padding)
+        if end>=.02:removals.append((0,end))
+    for (_,previous_end),(next_start,_) in zip(merged,merged[1:]):
+        if next_start-previous_end>=min_silence:
+            start=min(next_start,previous_end+padding);end=max(previous_end,next_start-padding)
+            if end-start>=.02:removals.append((start,end))
+    last=merged[-1][1]
+    if length-last>=min_silence:
+        start=min(length,last+padding)
+        if length-start>=.02:removals.append((start,length))
+    return removals
+
+
 def filler_intervals(cues, phrases):
     words=[w for c in cues for w in c.get('words',[])]
     normalize=lambda s:re.sub(r'[^\w\s]','',plain(s)).strip()

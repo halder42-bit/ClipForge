@@ -1,5 +1,10 @@
 # Historial de versiones
 
+## 0.12.1
+
+- Hace más visible el nombre de la plantilla en su tarjeta.
+- Detecta localmente la voz con Whisper VAD y corta las pausas de al menos 0,35 s, conservando 0,08 s junto a cada borde del habla. La detección ya no depende de que el audio de fondo quede por debajo de un umbral de volumen.
+
 ## 0.12.0
 
 - Renombra la plantilla integrada como **Clips Fuego Sencillos** y baja la burbuja de título de la ilustración hasta el fotograma.

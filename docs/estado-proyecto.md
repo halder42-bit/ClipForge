@@ -1,6 +1,11 @@
-# Estado de ClipForge — 0.12.0
+# Estado de ClipForge — 0.12.1
 
 Base de la actualización: main 0.7.0, commit `3bb12edd7e0dc8a487e6551a7aeb0878a1d0c2ee`. Fecha de revisión: 2026-11-18.
+
+## Entrega 0.12.1
+
+- La tarjeta presenta el nombre de la plantilla con mayor tamaño y centrado.
+- La limpieza usa VAD local de Whisper para cortar pausas sin voz de al menos 0,35 s y conservar 0,08 s junto al habla; el ruido o música de fondo no bloquea los cortes por nivel de volumen.
 
 ## Entrega 0.12.0
 
