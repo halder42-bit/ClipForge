@@ -1,5 +1,11 @@
 # Historial de versiones
 
+## 0.9.5
+
+- Refuerza el prompt de análisis visual para exigir una descripción real y limitar los efectos no soportados a los que aparecen en el video.
+- Si un proveedor repite literalmente el texto de ejemplo «resumen breve», se considera una respuesta sin contenido y se prueba el siguiente respaldo.
+- Distingue en el mensaje de revisión las limitaciones del análisis local y de la interpretación visual.
+
 ## 0.9.4
 
 - Si falla la interpretación visual, conserva el borrador local y muestra la causa; ya no confunde un fallo de IA con un error al obtener o cargar el video.
