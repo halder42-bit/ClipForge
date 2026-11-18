@@ -28,8 +28,27 @@ class EditingToolsTests(unittest.TestCase):
             with self.assertRaises(ValueError):local_recipe(text,editing.style)
         self.assertEqual(local_recipe('```json\n{"settings":{"title":"Mi clip"}}\n```',editing.style)['settings']['title'],'Mi clip')
     def test_validation_blocks_filter_paths_nan_and_invalid_booleans(self):
-        for item in [{'logo_id':'../../secret'}, {'zoom':float('nan')},{'remove_fillers':'yes'},{'fps':59},{'caption_words':0}]:
+        for item in [{'logo_id':'../../secret'}, {'logo_placement':'unknown'}, {'zoom':float('nan')},{'remove_fillers':'yes'},{'fps':59},{'caption_words':0}]:
             with self.assertRaises(ValueError):editing.style(item)
+
+    def test_fuego_template_places_full_width_logo_below_the_complete_video(self):
+        import re
+
+        logo = Path(__file__).parent.parent/'dist'/'fuego-b23.png'
+        template = next(item for item in editing.TEMPLATES if item['id']=='vertical')
+        settings = template['settings']
+        self.assertEqual(settings['logo_width'], 100)
+        self.assertEqual(settings['logo_placement'], 'below_video')
+        self.assertTrue(logo.is_file())
+
+        video_filter, logo_y, logo_width, logo_height = editing.below_video_layout(1080, 1920, 1080, 1920, logo)
+        match = re.search(r'scale=(\d+):(\d+),pad=1080:1920:\(ow-iw\)/2:(\d+):color=black', video_filter)
+        self.assertIsNotNone(match)
+        _, video_height, video_y = map(int, match.groups())
+        self.assertLessEqual(video_height, 1920)
+        self.assertEqual(logo_width, 1080)
+        self.assertEqual(logo_y, video_y + video_height + round(video_height*.1))
+        self.assertLess(logo_y + logo_height, 1920)
     def test_overlapping_cuts_and_word_timing_remap(self):
         keeps=keep_intervals(5,[(1,2),(1.5,3)])
         self.assertEqual(keeps,[(0,1),(3,5)])

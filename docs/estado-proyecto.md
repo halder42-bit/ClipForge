@@ -1,6 +1,10 @@
-# Estado de ClipForge — 0.12.2
+# Estado de ClipForge — 0.12.3
 
 Base de la actualización: main 0.7.0, commit `3bb12edd7e0dc8a487e6551a7aeb0878a1d0c2ee`. Fecha de revisión: 2026-11-18.
+
+## Entrega 0.12.3
+
+La plantilla **Clips Fuego Sencillos** incluye el PNG KICK FuegoB23 del proyecto. El render mantiene el encuadre completo, centra el video y reserva un espacio debajo para el logo. El PNG ocupa el 100% del ancho del lienzo, mantiene su proporción y deja una separación del 10% de la altura del video. Su acceso desde la tarjeta de la plantilla se sirve como imagen estática del proyecto.
 
 ## Entrega 0.12.2
 

@@ -1,4 +1,4 @@
-# ClipForge 0.12.2
+# ClipForge 0.12.3
 
 Estudio privado de un solo usuario para convertir streams en clips y editar cada resultado. Interfaz HTML/CSS/JavaScript y motor Python con FFmpeg, Faster Whisper y yt-dlp. No incluye cuentas multiusuario ni base de datos SQL: guarda videos y JSON en volúmenes Docker.
 
@@ -29,7 +29,7 @@ La selección analiza **lo dicho**, no gestos, risas no transcritas, acciones vi
 
 En **Editar**, selecciona el tramo, elige **Clips Fuego Sencillos** y pulsa **Editar con esta plantilla**. El detector local de voz mide las pausas en el audio y recorta las de al menos 0,35 s, también a mitad de una frase. Deja 0,08 s a cada lado del habla. Al terminar verás cuántas pausas se recortaron y cuánto duraban los fragmentos eliminados.
 
-Whisper genera los subtítulos sobre el audio ya recortado. Aparecen en blanco, en MAYÚSCULAS y en grupos de hasta dos palabras cerca del borde inferior de la imagen. El MP4 conserva el encuadre completo y centrado en un lienzo de 1080×1920 a 60 fps. Los originales horizontales llevan bandas negras. «TÍTULO» y «LOGO» son ejemplos de la ilustración. Para aplicar una actualización a un clip anterior, crea otra edición desde el original.
+Whisper genera los subtítulos sobre el audio ya recortado. Aparecen en blanco, en MAYÚSCULAS y en grupos de hasta dos palabras cerca del borde inferior de la imagen. El MP4 se exporta a 1080×1920 y 60 fps. El video completo queda centrado, con bandas negras si su formato no llena el lienzo. El logo KICK FuegoB23 se incorpora automáticamente, centrado bajo el video, a 100% del ancho del lienzo y con una separación equivalente al 10% de la altura del video. La tarjeta muestra el logo real. Para aplicar una actualización a un clip anterior, crea otra edición desde el original.
 
 ## Proveedores y consumo
 
