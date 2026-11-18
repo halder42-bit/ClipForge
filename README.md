@@ -1,4 +1,4 @@
-# ClipForge 0.9.0
+# ClipForge 0.9.1
 
 Estudio privado de un solo usuario para convertir streams en clips y editar cada resultado. Interfaz HTML/CSS/JavaScript y motor Python con FFmpeg, Faster Whisper y yt-dlp. No incluye cuentas multiusuario ni base de datos SQL: guarda videos y JSON en volúmenes Docker.
 
@@ -27,9 +27,9 @@ La selección analiza **lo dicho**, no gestos, risas no transcritas, acciones vi
 
 ## Editar los resultados
 
-[Guía del editor 0.9.0](EDICION-0.9.0.md): elección exclusiva entre skill, plantilla o edición manual; ajustes de la skill editables antes de exportar; fondo de título cuadrado o redondeado que se adapta al texto; mayúsculas de subtítulos y logo de hasta 100%. Vista previa de composición; exportación vertical 1080×1920, horizontal 1920×1080 o cuadrada 1080×1080, 60 fps por defecto y 30 opcional. Original conserva su resolución hasta 1920 px. Las versiones editadas no reemplazan el clip ni su ZIP.
+[Guía del editor 0.9.1](EDICION-0.9.1.md): elección exclusiva entre skill, plantilla o edición manual; ajustes de la skill editables antes de exportar; fondo de título cuadrado o redondeado que se adapta al texto; mayúsculas de subtítulos y logo de hasta 100%. Vista previa de composición; exportación vertical 1080×1920, horizontal 1920×1080 o cuadrada 1080×1080, 60 fps por defecto y 30 opcional. Original conserva su resolución hasta 1920 px. Las versiones editadas no reemplazan el clip ni su ZIP.
 
-Importación local de recetas MD/TXT/JSON, con ajustes reconocidos y avisos. Referencias de video hasta 2 minutos/200 MB: análisis local de formato/cadencia/bandas o interpretación visual opcional con Gemini, limitada a 180 s. Siempre produce un borrador revisable; no recupera capas ni efectos exactos desde un MP4.
+Importación local de recetas MD/TXT/JSON, con ajustes reconocidos y avisos. Referencias de video hasta 2 minutos/200 MB: análisis local de formato/cadencia/bandas o interpretación visual con el proveedor principal y respaldos automáticos disponibles (Gemini, modelos visuales de Groq, Cloudflare, OpenRouter u OpenAI según configuración), limitada a 180 s. Puedes cargar un PNG al guardar la plantilla. Siempre produce un borrador revisable; no recupera capas ni efectos exactos desde un MP4.
 
 Limpieza de silencios por volumen con FFmpeg, sin IA; muletillas por coincidencia de palabras con Whisper local. Audio/video se cortan juntos y se recalculan tiempos de subtítulos. Revisa el resultado para evitar cortar palabras necesarias. Importa texto SRT/VTT y estilos JSON/ASS adaptados; los paquetes propietarios de CapCut no son compatibles. No hay seguimiento de hablantes, música, B-roll, transiciones complejas ni superresolución.
 

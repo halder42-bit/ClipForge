@@ -43,23 +43,33 @@ def probe(path):
     return duration,video,any(s['codec_type']=='audio' for s in data['streams'])
 
 def ask_recipe(text, update, images=None):
-    providers=['gemini'] if images else [p for p in pipeline.provider_chain() if p in ('gemini','groq','cloudflare','openrouter')]
+    providers=pipeline.provider_chain()
+    if images:
+        # The default Groq fallback is a text-only model. Permit configured Groq
+        # vision models and keep traversing the chain when a provider can't accept images.
+        providers=[p for p in providers if p!='groq' or any(tag in pipeline.provider_model(p).lower() for tag in ('llama-4-scout','llama-4-maverick'))]
     last=None
     for provider in providers:
         if not pipeline.provider_ready(provider):continue
         try:
+            update(message=f'Analizando fotogramas con {provider.capitalize()}…')
             progress=lambda p,m:update(message=m)
-            if provider=='gemini':raw=pipeline.gemini_response(text,progress,instructions=SCHEMA,image_parts=images)
-            elif provider=='groq':raw=pipeline.groq_response(text,progress,instructions=SCHEMA)
-            else:raw=pipeline.compatible_response(provider,text,progress,instructions=SCHEMA)
+            # Reference analysis has a short per-provider budget so a slow primary
+            # reaches its configured backup before the parent task deadline.
+            options={'timeout':40,'max_attempts':1,'image_parts':images} if images else {}
+            if provider=='gemini':raw=pipeline.gemini_response(text,progress,instructions=SCHEMA,**options)
+            elif provider=='groq':raw=pipeline.groq_response(text,progress,instructions=SCHEMA,**options)
+            else:raw=pipeline.compatible_response(provider,text,progress,instructions=SCHEMA,**options)
             data=json.loads(raw)
             settings=style(data.get('settings',{}),True)
             unsupported=data.get('unsupported',[])
             if not isinstance(unsupported,list):raise ValueError('Respuesta de IA inválida.')
             return {'settings':settings,'description':str(data.get('description',''))[:2000],
                     'unsupported':[str(x)[:300] for x in unsupported[:20]],'provider':provider}
-        except (pipeline.QuotaError,pipeline.FallbackRequired) as exc:last=exc
-    raise ValueError(str(last) if last else 'No hay una IA configurada para esta tarea. El análisis visual de referencias requiere Gemini; también puedes crear una plantilla manual.')
+        except (pipeline.QuotaError,pipeline.FallbackRequired) as exc:
+            last=exc
+            update(message=f'{provider.capitalize()} no está disponible; probando el siguiente respaldo configurado…')
+    raise ValueError(str(last) if last else ('No hay un proveedor visual configurado con clave disponible. Configura Gemini, Cloudflare, OpenRouter o un modelo visual de Groq; también puedes usar el análisis local.' if images else 'No hay una IA configurada para esta tarea.'))
 
 def parse_subtitles(text):
     if not isinstance(text,str) or len(text)>200000:raise ValueError('Subtítulos demasiado grandes (máximo 200 KB).')
@@ -254,15 +264,22 @@ class Editor:
                 self.command(folder,['ffmpeg','-nostdin','-v','error','-y','-ss',str(duration*(i+.5)/6),'-i',str(source),'-vf','scale=640:-2','-frames:v','1',str(target)],30)
                 images.append({'inlineData':{'mimeType':'image/jpeg','data':base64.b64encode(target.read_bytes()).decode()}});target.unlink()
             payload=folder/'vision-input.json';payload.write_text(json.dumps({'text':'Aproxima el estilo visible y declara lo que no se puede inferir.','images':images}))
-            self.save(folder,progress=88,message='Interpretando el estilo con Gemini · límite de 180 s…')
+            self.save(folder,progress=88,message='Preparando análisis visual · respaldos automáticos activos…')
+            def report_progress(line):
+                prefix='CF_REFERENCE_PROGRESS '
+                if not line.startswith(prefix):return
+                try:
+                    info=json.loads(line[len(prefix):])
+                    self.save(folder,progress=88,message=str(info.get('message','Analizando fotogramas…'))[:180])
+                except (ValueError,TypeError):pass
             try:
-                self.command(folder,[sys.executable,str(Path(__file__).with_name('editing_reference_worker.py')),str(folder.resolve())],180)
+                self.command(folder,[sys.executable,str(Path(__file__).with_name('editing_reference_worker.py')),str(folder.resolve())],180,on_line=report_progress)
                 result=json.loads((folder/'vision-result.json').read_text())
-                settings=style({**settings,**result['settings'],'logo_id':'','title':''})
+                settings=style({**settings,**result['settings'],'logo_id':settings.get('logo_id',''),'title':settings.get('title','')})
                 description+=' '+result['description'];warnings+=result['unsupported']
             finally:payload.unlink(missing_ok=True)
         self.save(folder,status='complete',progress=100,result={'name':name,'settings':settings,'description':description,
-            'unsupported':warnings,'provider':'gemini' if mode=='visual' else 'local','reference_id':folder.name},
+            'unsupported':warnings,'provider':result.get('provider','local') if mode=='visual' else 'local','reference_id':folder.name},
             message='Propuesta lista. Revisa los ajustes y guarda la plantilla.')
     def transcribe(self,folder,cut,length,language,update):
         update(progress=18,message='Transcribiendo localmente con Whisper. La primera descarga del modelo puede tardar…')
@@ -493,7 +510,7 @@ class Editor:
             if path=='/editing/references':
                 mode=data.get('mode','local')
                 if mode not in ('local','visual'):raise ValueError('Modo de referencia inválido.')
-                if mode=='visual' and not pipeline.provider_ready('gemini'):raise ValueError('Configura Gemini o elige análisis local sin IA.')
+                if mode=='visual' and not pipeline.provider_chain():raise ValueError('Configura al menos un proveedor de IA en .env para analizar visualmente; también puedes elegir análisis local.')
                 with self.lock:
                     folder,state=self.task('reference',name=str(data.get('name','Referencia'))[:100],reference_mode=mode)
                     state=self.save(folder,status='uploading',message='Subiendo video de referencia…')
