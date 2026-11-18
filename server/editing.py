@@ -6,6 +6,7 @@ import pipeline
 from storage import orphan_report, clean_orphans
 from imports import run_bounded, ImportFailure
 from editing_tools import EXTRA_DEFAULTS, CAPTION_KEYS, extra_value, local_recipe, caption_recipe, geometry, content_bounds, keep_intervals, speech_gap_removals, filler_intervals, remap_cues
+from local_speech import detect_voice_intervals, load_whisper_model
 
 DEFAULT_STYLE={'aspect':'original','fit':'contain','caption':'pop','font_size':42,'color':'#ffffff','highlight':'#ffdc43','position':'bottom','normalize':False,**EXTRA_DEFAULTS}
 SKILLS=[{'id':'clean','name':'Edición limpia','instructions':'Conserva el tramo seleccionado y la voz original. Usa la plantilla elegida.','builtin':True,'compiled':True,'settings':{}},
@@ -306,21 +307,64 @@ class Editor:
         self.save(folder,status='complete',progress=100,result={'name':name,'settings':settings,'description':description,
             'unsupported':warnings,'provider':result.get('provider','local') if mode=='visual' else 'local','reference_id':folder.name},
             message=('Medición técnica lista. Calibra visualmente los ajustes y guarda la plantilla.' if mode=='local' else 'Propuesta visual lista. Revisa los ajustes y guarda la plantilla.'))
-    def transcribe(self,folder,cut,length,language,update,vad_min_silence=None):
-        update(progress=18,message='Transcribiendo localmente con Whisper. La primera descarga del modelo puede tardar…')
-        from faster_whisper import WhisperModel
-        model=WhisperModel(os.environ.get('WHISPER_MODEL','small'),device=os.environ.get('WHISPER_DEVICE','cpu'),compute_type=os.environ.get('WHISPER_COMPUTE','int8'),cpu_threads=2,num_workers=1)
-        vad={}
-        if vad_min_silence is not None:
-            vad={'vad_parameters':{'min_silence_duration_ms':max(100,round(vad_min_silence*1000)),'speech_pad_ms':0}}
-        segments,_=model.transcribe(str(cut),language=language or None,word_timestamps=True,vad_filter=True,beam_size=3,**vad)
+    def transcribe(self,folder,cut,length,language,update,progress_range=(18,32)):
+        first, last = progress_range
+        update(progress=first,message='Transcribiendo localmente con Whisper. La primera descarga del modelo puede tardar…')
+        model = load_whisper_model()
+        segments,_=model.transcribe(str(cut),language=language or None,word_timestamps=True,vad_filter=True,beam_size=3)
         cues=[]
         for segment in segments:
             words=[{'word':w.word.strip(),'start':max(0,w.start),'end':min(length,w.end)} for w in (segment.words or []) if w.end>w.start and w.start<length]
             if segment.end>segment.start:cues.append({'start':max(0,segment.start),'end':min(length,segment.end),'text':segment.text,'words':words})
-            update(progress=min(38,18+round(segment.end/length*20)),message=f'Transcripción · {min(100,round(segment.end/length*100))}%')
+            update(progress=min(last,first+round(segment.end/length*(last-first))),message=f'Transcripción · {min(100,round(segment.end/length*100))}%')
         del model
         return cues
+
+    def volume_pauses(self, folder, cut, length, settings):
+        """Compatibility fallback for edits that can finish without a voice model."""
+        events = []
+        def collect(line):
+            match = re.search(r'silence_(start|end):\s*(-?[\d.]+)', line)
+            if match:
+                events.append((match[1], max(0, min(length, float(match[2])))))
+
+        detector = f"silencedetect=noise={settings['silence_db']}dB:d={settings['silence_min']}"
+        self.command(folder, ['ffmpeg', '-nostdin', '-v', 'info', '-i', str(cut), '-vn',
+                              '-af', detector, '-f', 'null', '-'], 180, on_line=collect)
+        padding = settings['silence_padding']
+        pauses = []
+        start = None
+        for kind, instant in events:
+            if kind == 'start':
+                start = instant
+            elif start is not None:
+                left = 0 if start == 0 else start + padding
+                right = length if instant >= length - .001 else instant - padding
+                if right > left:
+                    pauses.append((left, right))
+                start = None
+        if start is not None:
+            left = start + padding if start else 0
+            if length > left:
+                pauses.append((left, length))
+        return pauses
+
+    def find_pauses(self, folder, cut, length, settings, requires_voice):
+        try:
+            speech = detect_voice_intervals(cut, settings['silence_min'])
+        except ModuleNotFoundError as exc:
+            if exc.name not in ('faster_whisper', 'ctranslate2', 'onnxruntime'):
+                raise
+            if requires_voice:
+                raise ValueError('Instala las dependencias del motor para detectar voz localmente.') from exc
+            reason = 'El detector de voz no está disponible.'
+        else:
+            if speech:
+                return speech_gap_removals(length, speech, settings['silence_min'], settings['silence_padding']), ''
+            if requires_voice:
+                raise ValueError('No se detectó voz en la selección. Elige un tramo donde se oiga la conversación.')
+            reason = 'No se detectó voz en la selección.'
+        return self.volume_pauses(folder, cut, length, settings), reason + ' Se buscaron silencios por volumen. '
 
     def render(self,folder,config):
         update=lambda **k:self.save(folder,**k)
@@ -332,54 +376,43 @@ class Editor:
         cut=folder/'cut.mp4'
         self.command(folder,['ffmpeg','-nostdin','-v','error','-y','-i',str(source),'-ss',str(a),'-t',str(length),'-map','0:v:0','-map','0:a:0?',
             '-vf','scale=trunc(iw/2)*2:trunc(ih/2)*2','-af','aresample=async=1:first_pts=0','-c:v','libx264','-threads','2','-preset','veryfast','-crf','18','-pix_fmt','yuv420p','-c:a','aac',str(cut)])
-        cues=[];spoken=[];note=''
-        if settings['remove_fillers'] or settings['remove_silence'] or (settings['caption']!='none' and not config.get('subtitles')):
-            if not audio:raise ValueError('El clip no tiene audio para transcribir y detectar voz.')
-            try:
-                spoken=self.transcribe(folder,cut,length,config.get('language'),update,
-                    vad_min_silence=settings['silence_min'] if settings['remove_silence'] else None)
-            except ModuleNotFoundError as exc:
-                if exc.name not in ('faster_whisper','ctranslate2'):raise
-                if not config.get('subtitles'):raise ValueError('Instala Faster Whisper para generar subtítulos o detectar la voz localmente.') from exc
-                note+='Faster Whisper no está instalado; se usará la detección por nivel de audio como respaldo. '
-        if settings['caption']!='none':
-            if config.get('subtitles'):
-                for c in parse_subtitles(config['subtitles']):
-                    x,y=max(0,c['start']-a),min(length,c['end']-a)
-                    if y>x:
-                        tokens=c['text'].split();step=(c['end']-c['start'])/max(1,len(tokens))
-                        words=[{'word':t,'start':max(0,c['start']+i*step-a),'end':min(length,c['start']+(i+1)*step-a)} for i,t in enumerate(tokens) if c['start']+(i+1)*step>a and c['start']+i*step<b]
-                        cues.append({**c,'start':x,'end':y,'words':words})
-                note+='Tiempos por palabra aproximados del SRT/VTT. '
-            else:cues=spoken
+        captions_enabled = settings['caption'] != 'none'
+        generate_captions = captions_enabled and not config.get('subtitles')
+        requires_voice = generate_captions or settings['remove_fillers']
+        if not audio and (requires_voice or settings['remove_silence']):
+            raise ValueError('El clip no tiene una pista de audio para detectar la voz.')
+        cues=[];note=''
+        if captions_enabled and config.get('subtitles'):
+            for c in parse_subtitles(config['subtitles']):
+                x,y=max(0,c['start']-a),min(length,c['end']-a)
+                if y>x:
+                    tokens=c['text'].split();step=(c['end']-c['start'])/max(1,len(tokens))
+                    words=[{'word':t,'start':max(0,c['start']+i*step-a),'end':min(length,c['start']+(i+1)*step-a)} for i,t in enumerate(tokens) if c['start']+(i+1)*step>a and c['start']+i*step<b]
+                    cues.append({**c,'start':x,'end':y,'words':words})
+            note+='Tiempos por palabra aproximados del SRT/VTT. '
             if not cues:raise ValueError('No hay subtítulos en el tramo. Elige Sin subtítulos o importa un SRT/VTT válido.')
         removals=[]
         if settings['remove_silence']:
-            if not audio:raise ValueError('El clip no tiene audio para detectar pausas sin voz.')
-            update(progress=40,message='Detectando pausas sin voz con Whisper local…')
-            if spoken:
-                pauses=speech_gap_removals(length,spoken,settings['silence_min'],settings['silence_padding'])
-                removals+=pauses
-                if pauses:note+='Pausas sin voz detectadas localmente con Whisper VAD. '
-                else:note+=f'Whisper VAD no detectó pausas de al menos {settings["silence_min"]:.2f} s; se conservó el tramo. '
+            update(progress=12, message='Buscando pausas en el audio del tramo…')
+            pauses, fallback_note = self.find_pauses(folder, cut, length, settings, requires_voice)
+            removals.extend(pauses)
+            note += fallback_note
+            if pauses:
+                seconds = f'{sum(end-start for start,end in pauses):.2f}'.replace('.', ',')
+                count = 'Se recortó 1 pausa' if len(pauses) == 1 else f'Se recortaron {len(pauses)} pausas'
+                note += f'{count} ({seconds} s). '
             else:
-                note+='No se obtuvieron segmentos de voz; se comprobó el nivel de audio como respaldo. '
-                events=[]
-                def silence_line(line):
-                    m=re.search(r'silence_(start|end):\s*([\d.]+)',line)
-                    if m:events.append((m[1],float(m[2])))
-                self.command(folder,['ffmpeg','-nostdin','-v','info','-i',str(cut),'-vn','-af',f"silencedetect=noise={settings['silence_db']}dB:d={settings['silence_min']}",'-f','null','-'],180,on_line=silence_line)
-                start=None;pad=settings['silence_padding']
-                for kind,t in events:
-                    if kind=='start':start=t
-                    elif start is not None:removals.append((start+pad,t-pad));start=None
-                if start is not None:removals.append((start+pad,length))
+                minimum = f"{settings['silence_min']:g}".replace('.', ',')
+                note += f'No se encontraron pausas de al menos {minimum} s. '
         if settings['remove_fillers']:
+            spoken=self.transcribe(folder,cut,length,config.get('language'),update)
             if not spoken:raise ValueError('No se detectó voz para buscar muletillas.')
             removals+=filler_intervals(spoken,settings['filler_words'])
+            if generate_captions:
+                cues=spoken
         keeps=keep_intervals(length,removals);clean_length=sum(y-x for x,y in keeps)
         if length-clean_length>.02:
-            update(progress=43,message=f'Aplicando {len(keeps)} tramos · {length-clean_length:.2f} s eliminados…')
+            update(progress=34,message=f'Aplicando {len(keeps)} tramos · {length-clean_length:.2f} s eliminados…')
             filters=[]
             for i,(x,y) in enumerate(keeps):
                 filters.append(f'[0:v]trim=start={x}:end={y},setpts=PTS-STARTPTS[v{i}]')
@@ -392,8 +425,14 @@ class Editor:
             if audio:args+=['-map','[a]']
             args+=['-c:v','libx264','-threads','2','-preset','veryfast','-crf','18','-pix_fmt','yuv420p','-c:a','aac',str(cleaned)]
             self.command(folder,args);cut=cleaned;cues=remap_cues(cues,keeps)
-            note+=f'Limpieza: {length-clean_length:.2f} s eliminados. Revisa los cortes; las muletillas coinciden literalmente con tu lista. '
+            if settings['remove_fillers']:
+                note+=f'La limpieza con muletillas acortó el tramo en {length-clean_length:.2f} s. '
             length=clean_length
+        if generate_captions and not settings['remove_fillers']:
+            # Time the captions against the audio that will actually be exported.
+            cues = self.transcribe(folder, cut, length, config.get('language'), update, progress_range=(35,47))
+            if not cues:
+                raise ValueError('Whisper no encontró palabras para subtitular en el tramo seleccionado.')
         sizes={'vertical':(1080,1920),'square':(1080,1080),'landscape':(1920,1080)}
         w,h=sizes.get(settings['aspect'],(video['width']//2*2,video['height']//2*2))
         factor=min(1,1920/max(w,h));w=max(2,int(w*factor)//2*2);h=max(2,int(h*factor)//2*2)

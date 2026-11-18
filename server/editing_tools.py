@@ -141,13 +141,13 @@ def keep_intervals(length, removals):
     if len(keeps)>120:raise ValueError('Hay más de 120 cortes. Usa un tramo más corto o aumenta la duración mínima del silencio.')
     return keeps
 
-def speech_gap_removals(length, cues, min_silence, padding):
+def speech_gap_removals(length, speech, min_silence, padding):
     """Cut gaps between locally detected speech intervals while preserving a voice margin."""
     if not math.isfinite(length) or length<=0:return []
     min_silence=max(0,float(min_silence));padding=max(0,float(padding))
     intervals=[]
-    for cue in cues:
-        try:start,end=float(cue['start']),float(cue['end'])
+    for region in speech:
+        try:start,end=float(region['start']),float(region['end'])
         except (KeyError,TypeError,ValueError):continue
         if not math.isfinite(start) or not math.isfinite(end):continue
         start=max(0,min(length,start));end=max(0,min(length,end))
