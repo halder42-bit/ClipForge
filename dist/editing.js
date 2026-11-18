@@ -37,7 +37,7 @@
     const item=library?.templates?.find(x=>x.id==='vertical')||library?.templates?.[0];
     if(!item){root.textContent='No hay una plantilla disponible todavía.';E('clipEditRender').disabled=true;return;}
     const isSelected=selectedTemplateId===item.id,card=document.createElement('button');card.type='button';card.className='template-card'+(isSelected?' selected':'');card.setAttribute('role','radio');card.setAttribute('aria-checked',String(isSelected));card.setAttribute('aria-label','Seleccionar plantilla '+item.name);
-    const art=document.createElement('img');art.className='template-card-art';art.src='/template-vertical.svg?v=0.12.1';art.alt='Plantilla 9:16 con video completo centrado, título cerca del fotograma y subtítulos blancos en la imagen';
+    const art=document.createElement('img');art.className='template-card-art';art.src='/template-vertical.svg?v=0.12.2';art.alt='Plantilla 9:16 con video completo centrado, título cerca del fotograma y subtítulos blancos en la imagen';
     const info=document.createElement('span');info.className='template-card-info';const name=document.createElement('strong');name.className='template-card-name';name.textContent=item.name;
     const details=document.createElement('span');details.className='template-card-tags';details.textContent='9:16 · Video completo centrado · Silencios eliminados donde no hay voz · Subtítulos blancos en MAYÚSCULAS (máx. 2 palabras)';
     const selected=document.createElement('span');selected.className='template-card-selected';selected.textContent=isSelected?'✓ Seleccionada':'Elegir plantilla';info.append(name,details,selected);card.append(art,info);

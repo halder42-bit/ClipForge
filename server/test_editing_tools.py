@@ -89,6 +89,67 @@ Dialogue: {\\t(0,100,\\fscx100)}secret
                 e.render(folder,dict(start=0,end=3,settings=editing.style(dict(caption='none',remove_fillers=True,filler_words='eh'))))
             state=json.loads((folder/'state.json').read_text());self.assertAlmostEqual(state['duration'],2.47,delta=.15)
 
+    def test_template_cuts_an_internal_pause_over_room_tone_before_captioning(self):
+        import numpy as np
+
+        rate = 16000
+        voice_bytes = subprocess.check_output([
+            'ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'flite=text=We are ready:voice=slt',
+            '-ar', str(rate), '-ac', '1', '-f', 'f32le', '-',
+        ])
+        voice = np.frombuffer(voice_bytes, dtype='<f4')
+        active = np.flatnonzero(np.abs(voice) > .02)
+        voice = voice[active[0]:active[-1]+1]
+        pause_length = 1.4
+        first_onset = .7
+        first_end = first_onset + len(voice)/rate
+        second_onset = first_end + pause_length
+        second_end = second_onset + len(voice)/rate
+        signal = np.concatenate([np.zeros(round(first_onset*rate)), voice,
+                                 np.zeros(round(pause_length*rate)), voice, np.zeros(round(.7*rate))])
+        # This bed remains above the old -35 dB threshold in the pause.
+        signal += .045 * np.sin(2*np.pi*180*np.arange(len(signal))/rate)
+        duration = len(signal)/rate
+        # A red flash only during the pause lets us inspect the exported picture too.
+        flash = f"drawbox=color=red:t=fill:enable='between(t,{first_end+.35},{second_onset-.35})'"
+        with tempfile.TemporaryDirectory() as tmp, ThreadPoolExecutor(1) as pool:
+            editor = editing.Editor(Path(tmp), threading.RLock(), pool, 'x'*24)
+            folder, _ = editor.task('render')
+            subprocess.run([
+                'ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'color=black:s=160x90:r=30,'+flash,
+                '-f', 'f32le', '-ar', str(rate), '-ac', '1', '-i', '-',
+                '-t', str(duration), '-c:v', 'libx264', '-threads', '2', '-c:a', 'aac', str(folder/'source.mp4'),
+            ], input=signal.astype('<f4').tobytes(), check=True, capture_output=True)
+            transcribed = []
+            def one_caption(folder, path, length, language, update, **kwargs):
+                transcribed.append(editing.probe(path)[0])
+                return [dict(start=0, end=length, text='hola mundo')]
+            template = editor.item('templates', 'vertical')
+            with patch.object(editor, 'transcribe', side_effect=one_caption):
+                editor.render(folder, dict(start=0, end=duration, settings=template['settings'], language='es'))
+            state = json.loads((folder/'state.json').read_text())
+            keeps = state['kept_intervals']
+            for point in ((first_onset+first_end)/2, (second_onset+second_end)/2):
+                self.assertTrue(any(a <= point <= b for a,b in keeps), 'Each spoken passage must survive')
+            for point in (.2, (first_end+second_onset)/2, duration-.2):
+                self.assertFalse(any(a <= point <= b for a,b in keeps), 'Unvoiced head, middle and tail must be cut')
+            self.assertEqual(len(transcribed), 1)
+            self.assertAlmostEqual(transcribed[0], state['duration'], delta=.10)
+            self.assertIn('HOLA MUNDO', (folder/'captions.ass').read_text())
+            output = folder/'output.mp4'
+            self.assertLess(editing.probe(output)[0], duration-1.7)
+            colors = subprocess.check_output([
+                'ffmpeg', '-v', 'error', '-i', str(output), '-an', '-vf', 'crop=8:8,scale=1:1',
+                '-pix_fmt', 'rgb24', '-f', 'rawvideo', '-',
+            ])
+            self.assertTrue(colors)
+            self.assertLess(max(colors[::3]), 80, 'Red frames from the pause must be absent in the MP4')
+
+    def test_short_breath_and_continuous_voice_are_kept(self):
+        regions = [dict(start=0,end=1), dict(start=1.2,end=2)]
+        self.assertEqual(editing.speech_gap_removals(2, regions, .35, .08), [])
+        self.assertEqual(editing.speech_gap_removals(2, [dict(start=0,end=2)], .35, .08), [])
+
     def test_slide_animation_moves_text_in_real_frames(self):
         with tempfile.TemporaryDirectory() as d:
             ass=Path(d)/'animation.ass';out=Path(d)/'animation.mp4'

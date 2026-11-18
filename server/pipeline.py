@@ -4,6 +4,7 @@ from urllib.request import Request, urlopen
 from urllib.error import HTTPError, URLError
 from pathlib import Path
 from datetime import datetime, timezone
+from local_speech import load_whisper_model
 
 _USAGE_LOCK = threading.RLock()
 _USAGE_PROVIDERS = ('gemini', 'groq', 'cloudflare', 'openrouter', 'openai')
@@ -602,8 +603,7 @@ def process(folder, config, update):
         segments=json.loads(transcript.read_text(encoding='utf8'))
     else:
         update(stage='model',progress=2,message='Descargando o cargando Whisper. La primera vez necesita internet y puede tardar varios minutos.',duration=duration)
-        from faster_whisper import WhisperModel
-        model=WhisperModel(os.environ.get('WHISPER_MODEL','small'),device=os.environ.get('WHISPER_DEVICE','cpu'),compute_type=os.environ.get('WHISPER_COMPUTE','int8'),cpu_threads=2,num_workers=1)
+        model = load_whisper_model()
         for index in range(math.ceil(selected_duration/300)):
             offset=range_start+index*300
             block_duration=min(300,range_end-offset)

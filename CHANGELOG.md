@@ -1,5 +1,11 @@
 # Historial de versiones
 
+## 0.12.2
+
+- Corrige las pausas que quedaban dentro de una misma frase en **Clips Fuego Sencillos**. El editor mide los intervalos de voz directamente en el audio y corta también el video en esos puntos.
+- Genera los subtítulos de la plantilla después de los cortes. El resultado indica cuántas pausas se recortaron y cuántos segundos se eliminaron.
+- Ajusta la dependencia de lectura de audio a una versión compatible con Faster Whisper y desactiva la telemetría de los modelos locales.
+
 ## 0.12.1
 
 - Hace más visible el nombre de la plantilla en su tarjeta.

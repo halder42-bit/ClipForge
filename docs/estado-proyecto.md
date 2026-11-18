@@ -1,6 +1,10 @@
-# Estado de ClipForge — 0.12.1
+# Estado de ClipForge — 0.12.2
 
 Base de la actualización: main 0.7.0, commit `3bb12edd7e0dc8a487e6551a7aeb0878a1d0c2ee`. Fecha de revisión: 2026-11-18.
+
+## Entrega 0.12.2
+
+La plantilla corta el audio y el video con los intervalos de voz que devuelve Silero. Los límites de los subtítulos de Whisper podían abarcar pausas internas en 0.12.1. La prueba de regresión usa voz y un tono continuo, y comprueba que las imágenes de la pausa desaparezcan del MP4.
 
 ## Entrega 0.12.1
 
