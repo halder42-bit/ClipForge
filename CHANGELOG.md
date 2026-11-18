@@ -1,5 +1,10 @@
 # Historial de versiones
 
+## 0.11.1
+
+- Corrige la ilustración de la tarjeta de plantilla: el servidor ahora entrega el SVG como recurso público con el tipo MIME correcto.
+- Sincroniza la versión del motor y de la interfaz en 0.11.1.
+
 ## 0.11.0
 
 - Simplifica la edición de clips: el flujo visible ahora es recorte y selección de una plantilla automática mediante tarjeta visual.
