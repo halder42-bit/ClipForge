@@ -14,6 +14,6 @@
 - Whisper VAD detecta la voz localmente; ClipForge recorta las pausas sin voz que duren al menos **0,35 s** y conserva **0,08 s** junto a cada borde del habla.
 - Esta detección se basa en actividad de voz, no en que el audio completo caiga por debajo de un nivel. La música o el ruido de fondo no impiden el corte por volumen.
 - La misma transcripción local genera subtítulos clásicos, blancos, en MAYÚSCULAS y de hasta dos palabras, ubicados dentro de la imagen.
-- Revisa el video exportado: la detección local puede omitir habla muy baja o confundir sonidos parecidos a la voz. Si Whisper no produce segmentos de voz, ClipForge conserva el respaldo de detección por nivel de audio.
+- Revisa el video exportado: VAD puede omitir habla muy baja o confundir sonidos parecidos a la voz. Si no obtiene segmentos de voz, no hay subtítulos que generar y la tarea se detiene.
 
 El primer uso puede tardar mientras Faster Whisper carga el modelo local.
