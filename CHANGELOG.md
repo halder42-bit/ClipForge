@@ -1,5 +1,11 @@
 # Historial de versiones
 
+## 0.9.1
+
+- El análisis visual de videos de referencia usa la cadena de proveedores configurada y cambia al siguiente ante cuota agotada, demora o fallo temporal. La espera por proveedor está limitada; los proveedores/modelos de solo texto se omiten.
+- Se puede cargar o elegir un PNG al crear una plantilla; el logo queda asociado a los ajustes guardados.
+- Se conserva el análisis local y la revisión manual de las propuestas.
+
 ## 0.9.0
 
 - Separa el flujo de edición en modos skill, plantilla y manual; la modalidad automática queda anunciada como próximamente y deshabilitada.

@@ -1,6 +1,14 @@
-# Estado de ClipForge — 0.9.0
+# Estado de ClipForge — 0.9.1
 
-Base de la actualización: main 0.7.0, commit `3bb12edd7e0dc8a487e6551a7aeb0878a1d0c2ee`. Fecha de revisión: 2026-11-16.
+Base de la actualización: main 0.7.0, commit `3bb12edd7e0dc8a487e6551a7aeb0878a1d0c2ee`. Fecha de revisión: 2026-11-17.
+
+## Entrega 0.9.1
+
+- El análisis visual de referencias usa proveedores configurados en orden y avanza a respaldos ante cuota agotada, timeout o error temporal. Se evita el modelo Groq de texto por defecto para solicitudes con imágenes; modelos visuales configurados sí pueden usarse. Cada intento tiene presupuesto de tiempo acotado dentro del límite general de la tarea.
+- El formulario de plantillas permite cargar PNG o escoger uno existente y guarda el identificador del logo con los ajustes. La propuesta visual conserva el logo seleccionado.
+- La guía aclara que no se pueden recuperar capas exactas desde un MP4 y que el borrador debe revisarse.
+
+Comprobado: sintaxis de Python y JavaScript y `git diff --check`. No se han ejecutado las suites ni llamadas reales a proveedores visuales; el resultado depende del soporte de imágenes del modelo configurado y de su cuota.
 
 ## Entrega 0.9.0
 

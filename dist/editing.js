@@ -87,7 +87,7 @@
     job=j;clip=c;const mine=++epoch;loaded=false;duration=0;range={start:0,end:0};taskId=null;
     E('clipEditTitle').textContent=c.title||'Editar clip';E('editSubtitles').value='';E('clipEditVideo').removeAttribute('src');E('clipEditOutput').removeAttribute('src');
     E('clipEditDialog').showModal();step(1);drawRange();
-    try{if(!health?.individual_editing)throw Error('Actualiza el motor a 0.9.0 para editar clips.');await loadLibrary();const url=await signed(j.id,c.file);if(mine!==epoch)return;E('clipEditVideo').src=url;E('clipEditVideo').load();await versions();}
+    try{if(!health?.individual_editing)throw Error('Actualiza el motor a 0.9.1 para editar clips.');await loadLibrary();const url=await signed(j.id,c.file);if(mine!==epoch)return;E('clipEditVideo').src=url;E('clipEditVideo').load();await versions();}
     catch(e){if(mine===epoch)error(e);}
   }
   function close(){++assetEpoch;uploadXHR?.abort();busy(false);E('clipEditDialog').close();}
@@ -125,6 +125,7 @@
     show('editSkillFields',kind==='skills');show('editTemplateFields',kind==='templates');show('editCaptionStyleFields',kind==='caption_styles');show('editAssetProgress',false);show('editReferenceVideo',false);
     for(const id of ['editAssetDescription','editAssetUnsupported','editAssetStatus'])E(id).textContent='';
     for(const id of ['importSkillFile','importTemplateFile','editReference'])E(id).value='';
+    E('editTemplateLogoFile').value='';populateTemplateLogos(kind==='templates'?settings().logo_id:'');
     E('saveEditAsset').disabled=kind==='skills';
   }
   E('addEditSkill').onclick=()=>asset('skills');E('addEditTemplate').onclick=()=>asset('templates');
@@ -147,13 +148,13 @@
   E('deleteEditSkill').onclick=()=>deleteRecipe('skills');E('deleteEditTemplate').onclick=()=>deleteRecipe('templates');
   E('cancelEditAsset').onclick=()=>{++assetEpoch;uploadXHR?.abort();busy(false);step(2);};
   E('editSkillText').oninput=()=>{compiled=false;E('saveEditAsset').disabled=true;};
-  function busy(v){assetBusy=v;show('editSkillProgress',(v||compiled)&&assetKind==='skills');if(v){E('editAssetProgress').removeAttribute('value');E('editSkillProgress').removeAttribute('value');}for(const id of ['compileEditSkill','analyzeEditReference','importSkillFile','importTemplateFile','editReference','editAssetName','editSkillText','editAssetSettings'])E(id).disabled=v;E('saveEditAsset').disabled=v||!compiled;show('editAssetProgress',v);}
+  function busy(v){assetBusy=v;show('editSkillProgress',(v||compiled)&&assetKind==='skills');if(v){E('editAssetProgress').removeAttribute('value');E('editSkillProgress').removeAttribute('value');}for(const id of ['compileEditSkill','analyzeEditReference','importSkillFile','importTemplateFile','editReference','editAssetName','editSkillText','editAssetSettings','editTemplateLogo','editTemplateLogoFile'])E(id).disabled=v;E('saveEditAsset').disabled=v||!compiled;show('editAssetProgress',v);}
   function assetSettings(value){
     E('editAssetSettings').value=JSON.stringify(value);E('editAssetControls').replaceChildren();
     const labels={aspect:'Formato',fit:'Encuadre',caption:'Subtítulos',position:'Posición',font_size:'Tamaño de letra',color:'Color del texto',highlight:'Color destacado',normalize:'Normalizar audio',zoom:'Zoom (%)',focus_x:'Centro horizontal (%)',focus_y:'Centro vertical (%)',title:'Título',title_y:'Altura título (%)',title_size:'Tamaño título',title_color:'Color título',title_bg_enabled:'Fondo del título',title_bg_color:'Color de fondo',title_bg_shape:'Forma del fondo',title_bg_fit:'Ancho del fondo',title_bg_opacity:'Opacidad del fondo (%)',title_bg_padding:'Relleno del fondo (%)',logo_id:'ID de logo guardado',logo_x:'Logo horizontal (%)',logo_y:'Logo vertical (%)',logo_width:'Ancho logo (%)',remove_silence:'Eliminar silencios',silence_db:'Umbral (dB)',silence_min:'Silencio mínimo (s)',silence_padding:'Margen voz (s)',remove_fillers:'Eliminar muletillas',filler_words:'Lista de muletillas',fps:'FPS',caption_words:'Palabras por grupo',caption_y:'Altura subtítulos (%)',caption_outline:'Contorno',caption_shadow:'Sombra',caption_case:'Mayúsculas de subtítulos'};
     const choices={aspect:{original:'Original',vertical:'Vertical 9:16',square:'Cuadrado',landscape:'Horizontal'},fit:{contain:'Conservar todo',cover:'Recortar al centro'},caption:{none:'Sin subtítulos',plain:'Clásicos',pop:'Animados pop',karaoke:'Palabra destacada',fade:'Entrada suave',slide:'Entrada desde abajo'},position:{bottom:'Abajo',center:'Centro',top:'Arriba'},title_bg_shape:{square:'Cuadrado',rounded:'Redondeado'},title_bg_fit:{fit:'Acompañar el texto',wide:'Ancho fijo'},caption_case:{upper:'TT · MAYÚSCULAS',lower:'tt · minúsculas',title:'Tt · Iniciales en mayúscula'}};
     const selected={...value};
-    for(const key of Object.keys(labels).filter(k=>assetKind!=='caption_styles'||captionKeys.includes(k))){
+    for(const key of Object.keys(labels).filter(k=>(assetKind!=='caption_styles'||captionKeys.includes(k))&&k!=='logo_id')){
       const label=document.createElement('label');label.textContent=labels[key];
       const control=document.createElement(choices[key]?'select':'input');control.setAttribute('aria-label',labels[key]);
       if(choices[key])for(const [v,t] of Object.entries(choices[key])){const o=document.createElement('option');o.value=v;o.textContent=t;control.append(o);}
@@ -171,7 +172,7 @@
     const started=Date.now();
     while(mine===assetEpoch){if(Date.now()-started>360000)throw Error('La consulta superó 6 minutos. Ya puedes volver al editor; el motor conserva la tarea. Revisa su conexión antes de reintentar.');const state=await api('/editing/tasks/'+id);if(mine!==assetEpoch)return;E('editAssetProgress').value=state.progress||0;if(assetKind==='skills')E('editSkillProgress').value=state.progress||0;E('editAssetStatus').textContent=state.message+' · '+Math.round(state.progress||0)+'%';
       if(state.status==='failed')throw Error((state.message||'No se pudo interpretar la receta.').replace(/^(?:ValueError|TypeError|RuntimeError|Error):\s*/,''));
-      if(state.status==='complete'){const result=state.result;if(!E('editAssetName').value&&result.name)E('editAssetName').value=result.name;assetSettings(result.settings);E('editAssetDescription').textContent=result.description||'';
+      if(state.status==='complete'){const result=state.result;if(!E('editAssetName').value&&result.name)E('editAssetName').value=result.name;assetSettings({...result.settings,logo_id:assetKind==='templates'?E('editTemplateLogo').value:''});E('editAssetDescription').textContent=result.description||'';
         E('editAssetUnsupported').textContent=result.unsupported?.length?'No se aplicará: '+result.unsupported.join(' · '):'';referenceId=result.reference_id||null;compiled=true;return;}
       await new Promise(resolve=>setTimeout(resolve,1500));
     }
@@ -181,13 +182,29 @@
     try{const f=input.files[0];if(!f)return;if(f.size>20000)throw Error('Máximo 20 KB por receta.');const text=await f.text();
       if(!f.name.toLowerCase().endsWith('.json')){E('editSkillText').value=text;E('editAssetName').value=f.name.replace(/\.[^.]+$/,'');compiled=false;const mine=++assetEpoch;busy(true);try{const task=await jsonPost('/editing/compile-skill',{name:E('editAssetName').value,instructions:text});if(mine===assetEpoch)await watchAsset(task.id,mine);}finally{if(mine===assetEpoch)busy(false);}return;}
       const data=JSON.parse(text);if(!data||typeof data!=='object'||Array.isArray(data))throw Error('Receta JSON inválida.');
-      E('editAssetName').value=data.name||f.name.replace(/\.[^.]+$/,'');assetSettings(data.settings||data);
+      E('editAssetName').value=data.name||f.name.replace(/\.[^.]+$/,'');assetSettings(data.settings||data);if(kind==='templates')populateTemplateLogos((data.settings||data).logo_id||'');
       if(kind==='skills')E('editSkillText').value=data.instructions||'Aplicar los ajustes importados.';
       compiled=true;E('saveEditAsset').disabled=false;E('editAssetStatus').textContent='Revisa los ajustes importados antes de guardar.';
     }catch(e){E('editAssetStatus').textContent=e.message;}
   }
   E('importSkillFile').onchange=()=>importRecipe(E('importSkillFile'),'skills');E('importTemplateFile').onchange=()=>importRecipe(E('importTemplateFile'),'templates');
   E('editReference').onchange=()=>{referenceId=null;const f=E('editReference').files[0];if(referenceURL)URL.revokeObjectURL(referenceURL);referenceURL=f?URL.createObjectURL(f):null;if(f){E('editReferenceVideo').src=referenceURL;show('editReferenceVideo',true);}};
+  function populateTemplateLogos(selected=''){
+    const select=E('editTemplateLogo');if(!select)return;select.replaceChildren();const empty=document.createElement('option');empty.value='';empty.textContent='Sin logo';select.append(empty);
+    for(const item of library?.logos||[]){const option=document.createElement('option');option.value=item.id;option.textContent=item.name;select.append(option);}select.value=selected||'';
+  }
+  function syncTemplateLogo(){
+    try{const value=JSON.parse(E('editAssetSettings').value||'{}');value.logo_id=E('editTemplateLogo').value;E('editAssetSettings').value=JSON.stringify(value);}catch{}
+  }
+  E('editTemplateLogo').onchange=syncTemplateLogo;
+  E('editTemplateLogoFile').onchange=async()=>{
+    const f=E('editTemplateLogoFile').files[0];if(!f)return;
+    if(f.size>2*1024**2){E('editAssetStatus').textContent='El PNG puede pesar hasta 2 MB.';E('editTemplateLogoFile').value='';return;}
+    busy(true);E('editAssetStatus').textContent='Guardando PNG…';
+    try{const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]||'');reader.onerror=()=>reject(Error('No se pudo leer el PNG.'));reader.readAsDataURL(f);});
+      const item=await jsonPost('/editing/logos',{name:f.name,data});library.logos=library.logos||[];library.logos.push(item);populateTemplateLogos(item.id);syncTemplateLogo();E('editAssetStatus').textContent='PNG guardado y asociado a esta plantilla.';
+    }catch(e){E('editAssetStatus').textContent=e.message;}finally{busy(false);}
+  };
   E('analyzeEditReference').onclick=async()=>{
     const f=E('editReference').files[0];if(!f){E('editAssetStatus').textContent='Selecciona primero un video de ejemplo.';return;}if(f.size>200*1024**2){E('editAssetStatus').textContent='La referencia debe pesar hasta 200 MB.';return;}
     const mine=++assetEpoch;busy(true);let id=null,uploaded=false;
@@ -200,7 +217,7 @@
   };
   E('saveEditAsset').onclick=async()=>{
     if(!compiled)return;E('saveEditAsset').disabled=true;
-    try{const current=settings(),recipe=await jsonPost('/editing/'+assetKind,{name:E('editAssetName').value,instructions:E('editSkillText').value,settings:JSON.parse(E('editAssetSettings').value),description:E('editAssetDescription').textContent,unsupported:E('editAssetUnsupported').textContent,reference_id:referenceId});if(assetKind==='caption_styles'){library=await api('/editing/library');populateExtras();E('editCaptionStyle').value=recipe.id;fill({...current,...recipe.settings});}else{await loadLibrary(assetKind,recipe.id);if(assetKind==='templates')fill(current);}step(2);}
+    try{const current=settings(),savedSettings=JSON.parse(E('editAssetSettings').value);if(assetKind==='templates')savedSettings.logo_id=E('editTemplateLogo').value;const recipe=await jsonPost('/editing/'+assetKind,{name:E('editAssetName').value,instructions:E('editSkillText').value,settings:savedSettings,description:E('editAssetDescription').textContent,unsupported:E('editAssetUnsupported').textContent,reference_id:referenceId});if(assetKind==='caption_styles'){library=await api('/editing/library');populateExtras();E('editCaptionStyle').value=recipe.id;fill({...current,...recipe.settings});}else{await loadLibrary(assetKind,recipe.id);if(assetKind==='templates')fill(current);}step(2);}
     catch(e){E('editAssetStatus').textContent=e.message;}finally{E('saveEditAsset').disabled=false;}
   };
   function populateExtras(){

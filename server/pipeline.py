@@ -268,7 +268,7 @@ INSTRUCTIONS = ('Eres un editor de streams en español, incluyendo expresiones p
     'Si no hay coincidencias devuelve clips vacío. Los tiempos son absolutos y deben estar dentro de los segmentos recibidos.')
 
 
-def gemini_response(payload, progress, on_usage=None, instructions=None, image_parts=None):
+def gemini_response(payload, progress, on_usage=None, instructions=None, image_parts=None, timeout=120, max_attempts=3):
     key = os.environ.get('GEMINI_API_KEY', '').strip()
     if not key:
         raise ProcessingError('Configura GEMINI_API_KEY en el archivo .env del motor y reinicia el contenedor.')
@@ -280,9 +280,9 @@ def gemini_response(payload, progress, on_usage=None, instructions=None, image_p
             'generationConfig': {'responseMimeType': 'application/json'}}
     request = Request(f'https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent',
         data=json.dumps(body).encode(), headers={'Content-Type': 'application/json', 'x-goog-api-key': key}, method='POST')
-    for attempt in range(3):
+    for attempt in range(max_attempts):
         try:
-            with urlopen(request, timeout=120) as response:
+            with urlopen(request, timeout=timeout) as response:
                 data = json.load(response)
                 headers = getattr(response, 'headers', None)
             event = _usage_event(model, data.get('usageMetadata', {}), headers, gemini=True)
@@ -295,7 +295,7 @@ def gemini_response(payload, progress, on_usage=None, instructions=None, image_p
             return ''.join(p.get('text', '') for p in candidates[0].get('content', {}).get('parts', []) if not p.get('thought'))
         except HTTPError as exc:
             # Never expose provider response bodies or credentials.
-            if exc.code in (429, 500, 502, 503, 504) and attempt < 2:
+            if exc.code in (429, 500, 502, 503, 504) and attempt < max_attempts-1:
                 delay = 20 * (attempt + 1)
                 progress(60, f'Gemini ocupado o con límite temporal (HTTP {exc.code}). Reintento {attempt + 2}/3 en {delay} segundos…')
                 time.sleep(delay)
@@ -313,7 +313,7 @@ def gemini_response(payload, progress, on_usage=None, instructions=None, image_p
             raise ProcessingError('Gemini rechazó la solicitud. HTTP ' + str(exc.code)) from None
         except (URLError, TimeoutError, ConnectionError) as exc:
             # RemoteDisconnected commonly arrives wrapped in URLError.
-            if attempt < 2:
+            if attempt < max_attempts-1:
                 delay = 10 * (attempt + 1)
                 progress(60, f'Gemini cerró la conexión o no respondió. Reintento {attempt + 2}/3 en {delay} segundos…')
                 time.sleep(delay)
@@ -321,19 +321,19 @@ def gemini_response(payload, progress, on_usage=None, instructions=None, image_p
             raise FallbackRequired('Gemini no respondió después de 3 intentos de conexión. Se intentará el siguiente respaldo configurado.') from None
 
 
-def groq_response(payload, progress, on_usage=None, instructions=None):
+def groq_response(payload, progress, on_usage=None, instructions=None, image_parts=None, timeout=120, max_attempts=3):
     from openai import OpenAI, APIStatusError, APIConnectionError
     key=os.environ.get('GROQ_API_KEY', '').strip()
     if not key: raise ProcessingError('Configura GROQ_API_KEY en .env y reinicia el motor.')
     body={'model':os.environ.get('GROQ_MODEL','openai/gpt-oss-120b').strip(),
-          'messages':[{'role':'system','content':instructions or INSTRUCTIONS},{'role':'user','content':payload}],
+          'messages':[{'role':'system','content':instructions or INSTRUCTIONS},{'role':'user','content':_vision_content(payload,image_parts)}],
           'response_format':{'type':'json_object'}, 'max_completion_tokens':2048}
     if body['model'].startswith('openai/gpt-oss-'):
         body['reasoning_effort']='low'
     # Use the same SDK transport verified against Groq; retries remain bounded here.
     with OpenAI(api_key=key, base_url='https://api.groq.com/openai/v1',
-                timeout=120, max_retries=0) as client:
-        for attempt in range(3):
+                timeout=timeout, max_retries=0) as client:
+        for attempt in range(max_attempts):
             try:
                 response=client.chat.completions.with_raw_response.create(**body)
                 data=response.parse().model_dump()
@@ -348,7 +348,9 @@ def groq_response(payload, progress, on_usage=None, instructions=None):
                 if not isinstance(content,str): raise ProcessingError('Groq devolvió una respuesta vacía. Reintenta más tarde.')
                 return content
             except APIStatusError as exc:
-                if exc.status_code in (429,500,502,503,504) and attempt<2:
+                if image_parts and exc.status_code in (400,404,422):
+                    raise FallbackRequired('El modelo visual de Groq no aceptó la referencia; se probará el siguiente respaldo.') from None
+                if exc.status_code in (429,500,502,503,504) and attempt<max_attempts-1:
                     try: delay=float(exc.response.headers.get('Retry-After', '60'))
                     except (ValueError,TypeError): delay=60
                     # Never retry before a long provider-requested wait has elapsed.
@@ -377,20 +379,32 @@ def groq_response(payload, progress, on_usage=None, instructions=None):
                 raise FallbackRequired('El motor no pudo conectarse a Groq. Revisa internet y reintenta; se conserva el avance.') from None
 
 
-def compatible_response(provider, payload, progress, on_usage=None, instructions=None):
+def _vision_content(payload, image_parts=None):
+    if not image_parts:return payload
+    content=[{'type':'text','text':payload}]
+    for part in image_parts:
+        inline=part.get('inlineData') or part.get('inline_data') or {}
+        mime=inline.get('mimeType') or inline.get('mime_type') or 'image/jpeg'
+        data=inline.get('data','')
+        if not isinstance(data,str) or not data:continue
+        content.append({'type':'image_url','image_url':{'url':f'data:{mime};base64,{data}','detail':'low'}})
+    return content
+
+
+def compatible_response(provider, payload, progress, on_usage=None, instructions=None, image_parts=None, timeout=120, max_attempts=3):
     from openai import OpenAI, APIStatusError, APIConnectionError
     validate_provider(provider)
     urls={'cloudflare':'https://api.cloudflare.com/client/v4/accounts/'+os.environ.get('CLOUDFLARE_ACCOUNT_ID','').strip()+'/ai/v1',
           'openrouter':'https://openrouter.ai/api/v1', 'openai':'https://api.openai.com/v1'}
     key_name='CLOUDFLARE_API_TOKEN' if provider=='cloudflare' else provider.upper()+'_API_KEY'
-    body={'model':provider_model(provider), 'messages':[{'role':'system','content':instructions or INSTRUCTIONS},{'role':'user','content':payload}],
+    body={'model':provider_model(provider), 'messages':[{'role':'system','content':instructions or INSTRUCTIONS},{'role':'user','content':_vision_content(payload,image_parts)}],
           'response_format':{'type':'json_object'}, 'max_tokens':2048}
     if provider=='openai':body['store']=False
     if provider=='openrouter':
         # No hidden paid routing and no downgrade that drops JSON support.
         body['extra_body']={'provider':{'require_parameters':True,'max_price':{'prompt':0,'completion':0}}}
-    with OpenAI(api_key=os.environ.get(key_name,'').strip(),base_url=urls[provider],timeout=120,max_retries=0) as client:
-        for attempt in range(3):
+    with OpenAI(api_key=os.environ.get(key_name,'').strip(),base_url=urls[provider],timeout=timeout,max_retries=0) as client:
+        for attempt in range(max_attempts):
             try:
                 response=client.chat.completions.with_raw_response.create(**body)
                 data=response.parse().model_dump()
@@ -405,11 +419,13 @@ def compatible_response(provider, payload, progress, on_usage=None, instructions
                 return content
             except APIStatusError as exc:
                 code=exc.status_code
+                if image_parts and code in (400,404,422):
+                    raise FallbackRequired(provider.capitalize()+' no pudo interpretar la referencia visual; se probará el siguiente respaldo.') from None
                 if code in (402,429):
                     raise QuotaError(provider.capitalize()+' agotó su cuota gratuita o requiere saldo. No se habilitará pago.') from None
                 if code==413:raise RequestSizeError(provider.capitalize()+' rechazó el tamaño del bloque.') from None
                 if code in (500,502,503,504):
-                    if attempt<2:
+                    if attempt<max_attempts-1:
                         time.sleep(2*(attempt+1));continue
                     raise FallbackRequired(provider.capitalize()+' está temporalmente no disponible.') from None
                 if code in (401,403):
