@@ -1,6 +1,12 @@
-# Estado de ClipForge — 0.9.4
+# Estado de ClipForge — 0.9.5
 
 Base de la actualización: main 0.7.0, commit `3bb12edd7e0dc8a487e6551a7aeb0878a1d0c2ee`. Fecha de revisión: 2026-11-17.
+
+## Entrega 0.9.5
+
+- El prompt visual ya no usa «resumen breve» como ejemplo para evitar que el modelo lo copie literalmente.
+- Si una respuesta visual es solo el ejemplo, se considera vacía y se prueba el siguiente proveedor disponible.
+- La interfaz distingue con claridad el alcance local y las aproximaciones de IA visual.
 
 ## Entrega 0.9.4
 
