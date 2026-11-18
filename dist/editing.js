@@ -200,7 +200,7 @@
   };
   E('saveEditAsset').onclick=async()=>{
     if(!compiled)return;E('saveEditAsset').disabled=true;
-    try{const recipe=await jsonPost('/editing/'+assetKind,{name:E('editAssetName').value,instructions:E('editSkillText').value,settings:JSON.parse(E('editAssetSettings').value),description:E('editAssetDescription').textContent,unsupported:E('editAssetUnsupported').textContent,reference_id:referenceId});if(assetKind==='caption_styles'){library=await api('/editing/library');populateExtras();E('editCaptionStyle').value=recipe.id;fill({...settings(),...recipe.settings});}else await loadLibrary(assetKind,recipe.id);step(2);}
+    try{const current=settings(),recipe=await jsonPost('/editing/'+assetKind,{name:E('editAssetName').value,instructions:E('editSkillText').value,settings:JSON.parse(E('editAssetSettings').value),description:E('editAssetDescription').textContent,unsupported:E('editAssetUnsupported').textContent,reference_id:referenceId});if(assetKind==='caption_styles'){library=await api('/editing/library');populateExtras();E('editCaptionStyle').value=recipe.id;fill({...current,...recipe.settings});}else{await loadLibrary(assetKind,recipe.id);if(assetKind==='templates')fill(current);}step(2);}
     catch(e){E('editAssetStatus').textContent=e.message;}finally{E('saveEditAsset').disabled=false;}
   };
   function populateExtras(){
