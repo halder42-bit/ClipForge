@@ -1,5 +1,12 @@
 # Historial de versiones
 
+## 0.11.0
+
+- Simplifica la edición de clips: el flujo visible ahora es recorte y selección de una plantilla automática mediante tarjeta visual.
+- Retira del flujo las opciones de skills y los controles de edición manual.
+- Añade una tarjeta gráfica vertical a color con las zonas ilustrativas «TÍTULO» y «LOGO»; aclara que estas etiquetas de muestra no se superponen al MP4.
+- El preset vertical aplica formato 9:16, recorte centrado y subtítulos dinámicos.
+
 ## 0.10.2
 
 - Hace interactiva la calibración: arrastra el video para mover el centro, usa la rueda para ajustar el zoom y arrastra zonas visibles para ubicar un nuevo título y PNG.

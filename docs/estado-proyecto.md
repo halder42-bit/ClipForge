@@ -1,6 +1,12 @@
-# Estado de ClipForge — 0.10.2
+# Estado de ClipForge — 0.11.0
 
 Base de la actualización: main 0.7.0, commit `3bb12edd7e0dc8a487e6551a7aeb0878a1d0c2ee`. Fecha de revisión: 2026-11-17.
+
+## Entrega 0.11.0
+
+- El flujo de edición de clips ofrece solo edición automática por plantillas: recorte y elección mediante tarjetas visuales.
+- Se ocultan skills y controles manuales del flujo, sin borrar datos o archivos históricos de las bibliotecas.
+- La primera tarjeta usa el preset vertical integrado: 9:16, recorte centrado y subtítulos dinámicos. El arte «TÍTULO / LOGO» es ilustrativo y no se renderiza como capas.
 
 ## Entrega 0.10.2
 
