@@ -6,7 +6,7 @@ Base de la actualización: main 0.7.0, commit `3bb12edd7e0dc8a487e6551a7aeb0878a
 
 - Creador de plantillas sin IA con vista previa del fotograma y de la composición final.
 - El usuario calibra manualmente encuadre, texto y PNG; puede arrastrar título y logo.
-- La medición local se anuncia como técnica, no como una propuesta visual completa.
+- La medición local se anuncia como técnica, no como una propuesta visual completa ni como un elemento de error en la lista de revisión.
 
 ## Entrega 0.9.5
 
