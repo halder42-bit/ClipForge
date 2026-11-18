@@ -261,7 +261,7 @@ class Editor:
         if observations:description+=' Área sin bandas detectada (ancho:alto:x:y): '+max(set(observations),key=observations.count)+'.'
         mode=json.loads((folder/'state.json').read_text()).get('reference_mode','local')
         warnings=['El MP4 está aplanado: título y logo no son capas editables. Puedes volver a escribir el título y cargar tu PNG.']
-        if mode=='local':warnings.append('El análisis local solo detecta formato, cadencia y bandas; no infiere los ajustes visuales.')
+        if mode=='local':description+=' Medición técnica local: se obtienen formato, cadencia y bandas; calibra el encuadre y los elementos en la vista previa.'
         else:warnings.append('La IA visual propone aproximaciones; no recupera las capas ni los valores originales exactos.')
         if mode=='visual':
             images=[]
@@ -297,7 +297,7 @@ class Editor:
             finally:payload.unlink(missing_ok=True)
         self.save(folder,status='complete',progress=100,result={'name':name,'settings':settings,'description':description,
             'unsupported':warnings,'provider':result.get('provider','local') if mode=='visual' else 'local','reference_id':folder.name},
-            message='Propuesta lista. Revisa los ajustes y guarda la plantilla.')
+            message=('Medición técnica lista. Calibra visualmente los ajustes y guarda la plantilla.' if mode=='local' else 'Propuesta visual lista. Revisa los ajustes y guarda la plantilla.'))
     def transcribe(self,folder,cut,length,language,update):
         update(progress=18,message='Transcribiendo localmente con Whisper. La primera descarga del modelo puede tardar…')
         from faster_whisper import WhisperModel

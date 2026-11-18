@@ -1,6 +1,12 @@
-# Estado de ClipForge — 0.9.5
+# Estado de ClipForge — 0.10.0
 
 Base de la actualización: main 0.7.0, commit `3bb12edd7e0dc8a487e6551a7aeb0878a1d0c2ee`. Fecha de revisión: 2026-11-17.
+
+## Entrega 0.10.0
+
+- Creador de plantillas sin IA con vista previa del fotograma y de la composición final.
+- El usuario calibra manualmente encuadre, texto y PNG; puede arrastrar título y logo.
+- La medición local se anuncia como técnica, no como una propuesta visual completa ni como un elemento de error en la lista de revisión.
 
 ## Entrega 0.9.5
 

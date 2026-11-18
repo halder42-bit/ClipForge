@@ -1,5 +1,11 @@
 # Historial de versiones
 
+## 0.10.0
+
+- Añade un asistente de calibración visual para crear plantillas sin IA, con fotograma de referencia y vista previa de salida.
+- Permite ajustar y previsualizar formato, encuadre, zoom, título, subtítulos y PNG; arrastrar el título y el logo en la vista previa guarda sus posiciones.
+- El resultado local se etiqueta como medición técnica y ya no aparece como error de revisión; la guía de calibración explica qué se mide y qué se configura en la vista previa.
+
 ## 0.9.5
 
 - Refuerza el prompt de análisis visual para exigir una descripción real y limitar los efectos no soportados a los que aparecen en el video.
