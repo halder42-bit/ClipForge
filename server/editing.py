@@ -261,7 +261,7 @@ class Editor:
         if observations:description+=' Área sin bandas detectada (ancho:alto:x:y): '+max(set(observations),key=observations.count)+'.'
         mode=json.loads((folder/'state.json').read_text()).get('reference_mode','local')
         warnings=['El MP4 está aplanado: título y logo no son capas editables. Puedes volver a escribir el título y cargar tu PNG.']
-        if mode=='local':warnings.append('El análisis local solo detecta formato, cadencia y bandas; no infiere los ajustes visuales.')
+        if mode=='local':description+=' Medición técnica local: se obtienen formato, cadencia y bandas; calibra el encuadre y los elementos en la vista previa.'
         else:warnings.append('La IA visual propone aproximaciones; no recupera las capas ni los valores originales exactos.')
         if mode=='visual':
             images=[]
