@@ -297,7 +297,7 @@ class Editor:
             finally:payload.unlink(missing_ok=True)
         self.save(folder,status='complete',progress=100,result={'name':name,'settings':settings,'description':description,
             'unsupported':warnings,'provider':result.get('provider','local') if mode=='visual' else 'local','reference_id':folder.name},
-            message='Propuesta lista. Revisa los ajustes y guarda la plantilla.')
+            message=('Medición técnica lista. Calibra visualmente los ajustes y guarda la plantilla.' if mode=='local' else 'Propuesta visual lista. Revisa los ajustes y guarda la plantilla.'))
     def transcribe(self,folder,cut,length,language,update):
         update(progress=18,message='Transcribiendo localmente con Whisper. La primera descarga del modelo puede tardar…')
         from faster_whisper import WhisperModel
