@@ -1,5 +1,11 @@
 # Historial de versiones
 
+## 0.10.2
+
+- Hace interactiva la calibración: arrastra el video para mover el centro, usa la rueda para ajustar el zoom y arrastra zonas visibles para ubicar un nuevo título y PNG.
+- Aclara que texto y logos incrustados en el MP4 no se pueden mover ni extraer; muestra marcadores punteados para las capas nuevas.
+- Agrupa los ajustes en secciones plegables y explica para qué sirve cada grupo; simplifica las casillas que indican qué valores se guardan.
+
 ## 0.10.1
 
 - Corrige la inicialización de la vista previa cuando el formulario de plantillas no tiene un video cargado y evita depender de propiedades no disponibles en todos los controles dinámicos.

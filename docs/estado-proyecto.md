@@ -1,6 +1,11 @@
-# Estado de ClipForge — 0.10.1
+# Estado de ClipForge — 0.10.2
 
 Base de la actualización: main 0.7.0, commit `3bb12edd7e0dc8a487e6551a7aeb0878a1d0c2ee`. Fecha de revisión: 2026-11-17.
+
+## Entrega 0.10.2
+
+- La calibración permite arrastrar el encuadre y controlar el zoom con la rueda; muestra marcadores para crear y ubicar nuevas capas de título y PNG.
+- Los controles de plantilla se agrupan por propósito en secciones plegables con descripciones breves.
 
 ## Entrega 0.10.1
 
