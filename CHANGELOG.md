@@ -1,5 +1,10 @@
 # Historial de versiones
 
+## 0.9.3
+
+- Reduce a 10 segundos el tiempo máximo por proveedor visual al analizar una plantilla. El sistema pasa al siguiente respaldo al vencer el tiempo o al detectar un error compatible con respaldo.
+- Limita a 60 segundos el proceso completo de interpretación visual para evitar esperas largas. No cambia los tiempos del análisis normal de streams.
+
 ## 0.9.2
 
 - Muestra una barra de progreso propia justo debajo de «Analizar video», tanto durante la subida como durante el análisis de la referencia.

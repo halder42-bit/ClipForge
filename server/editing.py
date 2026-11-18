@@ -56,7 +56,7 @@ def ask_recipe(text, update, images=None):
             progress=lambda p,m:update(message=m)
             # Reference analysis has a short per-provider budget so a slow primary
             # reaches its configured backup before the parent task deadline.
-            options={'timeout':40,'max_attempts':1,'image_parts':images} if images else {}
+            options={'timeout':10,'max_attempts':1,'image_parts':images} if images else {}
             if provider=='gemini':raw=pipeline.gemini_response(text,progress,instructions=SCHEMA,**options)
             elif provider=='groq':raw=pipeline.groq_response(text,progress,instructions=SCHEMA,**options)
             else:raw=pipeline.compatible_response(provider,text,progress,instructions=SCHEMA,**options)
@@ -273,7 +273,7 @@ class Editor:
                     self.save(folder,progress=88,message=str(info.get('message','Analizando fotogramas…'))[:180])
                 except (ValueError,TypeError):pass
             try:
-                self.command(folder,[sys.executable,str(Path(__file__).with_name('editing_reference_worker.py')),str(folder.resolve())],180,on_line=report_progress)
+                self.command(folder,[sys.executable,str(Path(__file__).with_name('editing_reference_worker.py')),str(folder.resolve())],60,on_line=report_progress)
                 result=json.loads((folder/'vision-result.json').read_text())
                 settings=style({**settings,**result['settings'],'logo_id':settings.get('logo_id',''),'title':settings.get('title','')})
                 description+=' '+result['description'];warnings+=result['unsupported']
