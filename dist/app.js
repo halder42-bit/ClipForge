@@ -1,5 +1,5 @@
 const $=id=>document.getElementById(id);let mode='semantic',file=null,base=localStorage.getItem('clipforge-endpoint')||'',token=sessionStorage.getItem('clipforge-token')||'',connected=false,active=null,timer=null,uploading=false,health=null,usageTimer=null,usageData=null,jobUsage=null;
-const APP_VERSION='0.11.2';
+const APP_VERSION='0.12.0';
 function updateThemeButton(){
   const dark=document.documentElement.dataset.theme==='dark';
   $('themeToggle').textContent=dark?'☀ Modo claro':'☾ Modo oscuro';

@@ -114,6 +114,18 @@ def geometry(settings, width, height, out_w, out_h):
     x=round((pw-out_w)*settings['focus_x']/100);y=round((ph-out_h)*settings['focus_y']/100)
     return f'scale={sw}:{sh},pad={pw}:{ph}:(ow-iw)/2:(oh-ih)/2:color=black,crop={out_w}:{out_h}:{x}:{y},setsar=1'
 
+def content_bounds(settings, source_width, source_height, out_width, out_height):
+    """Return the visible vertical source-video area after the same scale/pad/crop as geometry()."""
+    factor=(max if settings['fit']=='cover' else min)(out_width/source_width,out_height/source_height)*settings['zoom']/100
+    scaled_height=max(2,math.ceil(source_height*factor/2)*2)
+    padded_height=max(scaled_height,out_height)
+    crop_y=round((padded_height-out_height)*settings['focus_y']/100)
+    pad_top=(padded_height-scaled_height)/2
+    top=max(0,round(pad_top-crop_y))
+    bottom=min(out_height,round(pad_top+scaled_height-crop_y))
+    return top,max(top+1,bottom)
+
+
 def keep_intervals(length, removals):
     merged=[]
     for a,b in sorted((max(0,a),min(length,b)) for a,b in removals):

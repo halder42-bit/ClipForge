@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 640" role="img" aria-labelledby="title desc">
-  <title id="title">Plantilla vertical con video 16:9 centrado</title>
-  <desc id="desc">Un video horizontal 16:9, centrado y a escala 100% del ancho, aparece dentro de un lienzo vertical 9:16. Incluye el título arriba y LOGO abajo.</desc>
+  <title id="title">Clips Fuego Sencillos: video completo y subtítulos clásicos</title>
+  <desc id="desc">Lienzo vertical 9:16 con el video completo centrado, un subtítulo blanco dentro del fotograma, el título cerca del video y LOGO abajo.</desc>
   <defs>
     <linearGradient id="card" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#213329"/><stop offset="1" stop-color="#111a15"/></linearGradient>
     <linearGradient id="scene" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#83976a"/><stop offset=".48" stop-color="#526d56"/><stop offset="1" stop-color="#2b493b"/></linearGradient>
@@ -9,9 +9,9 @@
     <clipPath id="videoFrame"><rect x="30" y="235.625" width="300" height="168.75" rx="17"/></clipPath>
   </defs>
   <rect x="12" y="12" width="336" height="616" rx="30" fill="url(#card)" stroke="#708653" stroke-width="2"/>
-  <text x="34" y="52" fill="#b9c6b4" font-family="Arial,sans-serif" font-size="12" font-weight="700" letter-spacing="2">CLIPFORGE · PLANTILLA 01</text>
-  <rect x="63" y="82" width="234" height="58" rx="16" fill="#f4f4e9" filter="url(#shadow)"/>
-  <text x="180" y="118" fill="#1b281e" font-family="Arial,sans-serif" font-size="22" font-weight="800" letter-spacing="1" text-anchor="middle">TÍTULO</text>
+  <text x="180" y="52" fill="#b9c6b4" font-family="Arial,sans-serif" font-size="11" font-weight="700" letter-spacing="1.5" text-anchor="middle">CLIPS FUEGO SENCILLOS</text>
+  <rect x="63" y="152" width="234" height="58" rx="16" fill="#f4f4e9" filter="url(#shadow)"/>
+  <text x="180" y="188" fill="#1b281e" font-family="Arial,sans-serif" font-size="22" font-weight="800" letter-spacing="1" text-anchor="middle">TÍTULO</text>
 
   <g clip-path="url(#videoFrame)">
     <rect x="30" y="235.625" width="300" height="168.75" fill="url(#scene)"/>
@@ -31,8 +31,7 @@
     <path d="M144 272c22-7 51-7 76 1l-2 8c-27-8-49-8-72 0z" fill="#384b38"/>
     <path d="M165 295h10m20 0h10" stroke="#263029" stroke-width="4" stroke-linecap="round"/>
     <path d="M174 315c4 4 9 4 13 0" fill="none" stroke="#8f5547" stroke-width="3" stroke-linecap="round"/>
-    <rect x="77" y="369" width="206" height="27" rx="9" fill="#101913" fill-opacity=".9" stroke="#c6f56b" stroke-opacity=".75"/>
-    <text x="180" y="387" fill="#f4f4e9" font-family="Arial,sans-serif" font-size="12" font-weight="800" text-anchor="middle">SUBTÍTULO DINÁMICO</text>
+    <text x="180" y="388" fill="#ffffff" stroke="#111a15" stroke-width="3" paint-order="stroke" font-family="Arial,sans-serif" font-size="15" font-weight="800" letter-spacing=".5" text-anchor="middle">CLIPS FUEGO</text>
   </g>
   <rect x="30" y="235.625" width="300" height="168.75" rx="17" fill="none" stroke="#c6f56b" stroke-opacity=".75" stroke-width="2"/>
   <text x="180" y="432" fill="#a9b5a4" font-family="Arial,sans-serif" font-size="11" font-weight="700" letter-spacing=".5" text-anchor="middle">VIDEO 16:9 · ESCALA 100%</text>
