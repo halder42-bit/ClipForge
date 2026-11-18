@@ -1,5 +1,13 @@
 # Historial de versiones
 
+## 0.9.0
+
+- Separa el flujo de edición en modos skill, plantilla y manual; la modalidad automática queda anunciada como próximamente y deshabilitada.
+- Oculta las instrucciones extensas de la skill y permite afinar sus ajustes desde los controles manuales. Plantillas y skills no se aplican juntas.
+- Amplía el logo hasta 100% del ancho del lienzo. Añade fondo de título cuadrado/redondeado, ancho ajustado al texto o fijo, color y opacidad.
+- Añade mayúsculas, minúsculas y título para subtítulos; los ajustes se conservan al guardar recetas y estilos.
+- v0.8.2 permanece disponible para recuperación.
+
 ## 0.8.2
 
 - Permite eliminar skills y plantillas personales desde el editor, con confirmación. Las recetas integradas quedan protegidas y los clips y exportaciones existentes se conservan.

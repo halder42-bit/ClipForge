@@ -2,3 +2,4 @@ faster-whisper>=1.1,<2
 openai>=1.68,<3
 
 yt-dlp[default,curl-cffi]>=2025.11.12,<2027
+Pillow>=10,<13
