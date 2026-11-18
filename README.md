@@ -1,4 +1,4 @@
-# ClipForge 0.12.3
+# ClipForge 0.13.0
 
 Estudio privado de un solo usuario para convertir streams en clips y editar cada resultado. Interfaz HTML/CSS/JavaScript y motor Python con FFmpeg, Faster Whisper y yt-dlp. No incluye cuentas multiusuario ni base de datos SQL: guarda videos y JSON en volúmenes Docker.
 
@@ -27,9 +27,9 @@ La selección analiza **lo dicho**, no gestos, risas no transcritas, acciones vi
 
 ## Editar los resultados
 
-En **Editar**, selecciona el tramo, elige **Clips Fuego Sencillos** y pulsa **Editar con esta plantilla**. El detector local de voz mide las pausas en el audio y recorta las de al menos 0,35 s, también a mitad de una frase. Deja 0,08 s a cada lado del habla. Al terminar verás cuántas pausas se recortaron y cuánto duraban los fragmentos eliminados.
+Al pulsar **Editar**, el clip abre una línea de tiempo. Puedes dividir segmentos en el cabezal, eliminar segmentos o capas, añadir texto e imágenes PNG/JPG/WebP, arrastrarlas en la vista previa, ajustar posición, tamaño y duración, y deshacer o rehacer cambios. El borrador se guarda en el navegador. El video conserva su audio original. Los cortes y capas se componen con FFmpeg al exportar; la edición conserva el original y crea una nueva versión.
 
-Whisper genera los subtítulos sobre el audio ya recortado. Aparecen en blanco, en MAYÚSCULAS y en grupos de hasta dos palabras cerca del borde inferior de la imagen. El MP4 se exporta a 1080×1920 y 60 fps. El video completo queda centrado, con bandas negras si su formato no llena el lienzo. El logo KICK FuegoB23 se incorpora automáticamente, centrado bajo el video, a 100% del ancho del lienzo y con una separación equivalente al 10% de la altura del video. La tarjeta muestra el logo real. Para aplicar una actualización a un clip anterior, crea otra edición desde el original.
+El selector de estilo base permite mantener el video original o aplicar **Clips Fuego Sencillos**. Esa plantilla conserva el encuadre en 9:16, elimina silencios localmente, genera subtítulos blancos en MAYÚSCULAS de hasta dos palabras y coloca el logo KICK FuegoB23 debajo del video. Las capas añadidas en la línea de tiempo se sincronizan con los segmentos y con los silencios recortados. En esta primera entrega no hay pistas de música separadas, transiciones ni fotogramas clave.
 
 ## Proveedores y consumo
 

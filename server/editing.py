@@ -212,6 +212,36 @@ def write_title_overlay(path,title,settings,width,height):
     card.save(path)
     return (max(0,(width-box_w)//2),min(max(0,height-box_h),max(0,round(height*settings['title_y']/100))))
 
+def remap_intervals(intervals, keeps):
+    """Map time spans through a sequence of retained input intervals."""
+    out=[];offset=0
+    for a,b in keeps:
+        for x,y in intervals:
+            left,right=max(a,x),min(b,y)
+            if right>left:out.append((offset+left-a,offset+right-a))
+        offset+=b-a
+    return out
+
+def write_text_layer(path,layer,width,height):
+    """Rasterize one editable timeline text layer onto a transparent canvas."""
+    canvas=Image.new('RGBA',(width,height),(0,0,0,0));draw=ImageDraw.Draw(canvas)
+    size=max(8,round(layer['size']*width/540))
+    try:font=ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf',size)
+    except OSError:font=ImageFont.load_default()
+    max_width=max(1,round(width*layer['width']/100));words=layer['text'].split();lines=[];line=''
+    for word in words:
+        candidate=(line+' '+word).strip()
+        if line and draw.textlength(candidate,font=font)>max_width:lines.append(line);line=word
+        else:line=candidate
+    if line:lines.append(line)
+    if not lines:return canvas.save(path)
+    line_h=max(1,round(size*1.25));text_h=line_h*len(lines)
+    x=round(width*layer['x']/100);y=round(height*layer['y']/100)
+    y=max(text_h//2,min(height-text_h//2,y));x=max(0,min(width,x))
+    draw.multiline_text((x,y),'\n'.join(lines),font=font,fill=layer['color'],anchor='mm',align='center',spacing=max(1,round(size*.2)),stroke_width=max(1,round(size*.045)),stroke_fill='#101010')
+    canvas.save(path)
+    return path
+
 class Editor:
     def __init__(self,root,lock,pool,token):
         self.root=root;self.lock=lock;self.pool=pool;self.token=token
@@ -394,11 +424,33 @@ class Editor:
         source=folder/'source.mp4';duration,video,audio=probe(source)
         a,b=config['start'],config['end']
         if b>duration+.1 or a<0 or b-a<.25:raise ValueError('El recorte está fuera del clip.')
-        b=min(b,duration);settings=style(config['settings']);length=b-a
+        b=min(b,duration);settings=style(config['settings']);length=b-a;source_length=length
         update(progress=5,message='Preparando el tramo. El original se conserva…')
         cut=folder/'cut.mp4'
         self.command(folder,['ffmpeg','-nostdin','-v','error','-y','-i',str(source),'-ss',str(a),'-t',str(length),'-map','0:v:0','-map','0:a:0?',
             '-vf','scale=trunc(iw/2)*2:trunc(ih/2)*2','-af','aresample=async=1:first_pts=0','-c:v','libx264','-threads','2','-preset','veryfast','-crf','18','-pix_fmt','yuv420p','-c:a','aac',str(cut)])
+        timeline=config.get('timeline') or {}
+        segments=[(max(0,x-a),min(b-a,y-a)) for x,y in timeline.get('segments',[(a,b)])]
+        timeline_layers=[{**layer,'start':layer['start']-a,'end':layer['end']-a} for layer in timeline.get('layers',[])]
+        if not segments:raise ValueError('La línea de tiempo no contiene ningún tramo de video.')
+        if len(segments)!=1 or segments[0]!=(0.0,length):
+            update(progress=8,message='Aplicando los cortes de la línea de tiempo…')
+            filters=[]
+            for i,(x,y) in enumerate(segments):
+                filters.append(f'[0:v]trim=start={x}:end={y},setpts=PTS-STARTPTS[v{i}]')
+                if audio:filters.append(f'[0:a]atrim=start={x}:end={y},asetpts=PTS-STARTPTS[a{i}]')
+            labels=''.join(f'[v{i}]'+(f'[a{i}]' if audio else '') for i in range(len(segments)))
+            filters.append(labels+f'concat=n={len(segments)}:v=1:a={int(audio)}[v]'+('[a]' if audio else ''))
+            graph=folder/'timeline-cuts.filter';graph.write_text(';'.join(filters))
+            edited=folder/'timeline-cut.mp4'
+            args=['ffmpeg','-nostdin','-v','error','-y','-i',str(cut),'-filter_complex_threads','1','-filter_complex_script',str(graph),'-map','[v]']
+            if audio:args+=['-map','[a]']
+            args+=['-c:v','libx264','-threads','2','-preset','veryfast','-crf','18','-pix_fmt','yuv420p','-c:a','aac',str(edited)]
+            self.command(folder,args);cut=edited
+            timeline_layers=[{**layer,'ranges':remap_intervals([(layer['start'],layer['end'])],segments)} for layer in timeline_layers]
+            length=sum(y-x for x,y in segments)
+        else:
+            timeline_layers=[{**layer,'ranges':[(layer['start'],layer['end'])]} for layer in timeline_layers]
         captions_enabled = settings['caption'] != 'none'
         generate_captions = captions_enabled and not config.get('subtitles')
         requires_voice = generate_captions or settings['remove_fillers']
@@ -407,13 +459,14 @@ class Editor:
         cues=[];note=''
         if captions_enabled and config.get('subtitles'):
             for c in parse_subtitles(config['subtitles']):
-                x,y=max(0,c['start']-a),min(length,c['end']-a)
+                x,y=max(0,c['start']-a),min(source_length,c['end']-a)
                 if y>x:
                     tokens=c['text'].split();step=(c['end']-c['start'])/max(1,len(tokens))
-                    words=[{'word':t,'start':max(0,c['start']+i*step-a),'end':min(length,c['start']+(i+1)*step-a)} for i,t in enumerate(tokens) if c['start']+(i+1)*step>a and c['start']+i*step<b]
+                    words=[{'word':t,'start':max(0,c['start']+i*step-a),'end':min(source_length,c['start']+(i+1)*step-a)} for i,t in enumerate(tokens) if c['start']+(i+1)*step>a and c['start']+i*step<b]
                     cues.append({**c,'start':x,'end':y,'words':words})
             note+='Tiempos por palabra aproximados del SRT/VTT. '
             if not cues:raise ValueError('No hay subtítulos en el tramo. Elige Sin subtítulos o importa un SRT/VTT válido.')
+            if len(segments)!=1 or segments[0]!=(0.0,b-a):cues=remap_cues(cues,segments)
         removals=[]
         if settings['remove_silence']:
             update(progress=12, message='Buscando pausas en el audio del tramo…')
@@ -451,6 +504,8 @@ class Editor:
             if settings['remove_fillers']:
                 note+=f'La limpieza con muletillas acortó el tramo en {length-clean_length:.2f} s. '
             length=clean_length
+        for layer in timeline_layers:
+            layer['ranges']=remap_intervals(layer.get('ranges',[(layer['start'],layer['end'])]),keeps)
         if generate_captions and not settings['remove_fillers']:
             # Time the captions against the audio that will actually be exported.
             cues = self.transcribe(folder, cut, length, config.get('language'), update, progress_range=(35,47))
@@ -485,6 +540,23 @@ class Editor:
             args+=['-loop','1','-t',str(length),'-i',str(title_png)]
             graph+=f";[{input_index}:v]format=rgba[titlecard];[{last}][titlecard]overlay=x={tx}:y={ty}:eof_action=repeat[titleboxed]"
             last='titleboxed'
+            input_index+=1
+        for index,layer in enumerate(timeline_layers):
+            intervals=layer.get('ranges',[])
+            if not intervals:continue
+            enable='+'.join(f'between(t,{x:.4f},{y:.4f})' for x,y in intervals)
+            if layer['type']=='text':
+                overlay=folder/f'timeline-text-{index}.png';write_text_layer(overlay,layer,w,h)
+                args+=['-loop','1','-t',str(length),'-i',str(overlay)]
+                graph+=f";[{input_index}:v]format=rgba[textlayer{index}];[{last}][textlayer{index}]overlay=x=0:y=0:enable='{enable}':eof_action=repeat[timeline{index}]"
+            else:
+                overlay=self.logo_path(layer['image_id'])
+                if not overlay.is_file():raise ValueError('Una imagen de la línea de tiempo ya no está disponible.')
+                args+=['-loop','1','-t',str(length),'-i',str(overlay)]
+                overlay_width=max(2,round(w*layer['width']/100))
+                overlay_x=f'(W-w)*{layer["x"]/100}';overlay_y=f'(H-h)*{layer["y"]/100}'
+                graph+=f";[{input_index}:v]scale={overlay_width}:-1[imagelayer{index}];[{last}][imagelayer{index}]overlay=x={overlay_x}:y={overlay_y}:enable='{enable}':eof_action=repeat[timeline{index}]"
+            last=f'timeline{index}';input_index+=1
         if cues or settings['title']:
             ass=folder/'captions.ass';write_ass(ass,cues,settings,w,h,length,include_title=include_title,caption_region=caption_region)
             escaped=str(ass.resolve()).replace('\\','/').replace(':',r'\:').replace("'",r"\'")
@@ -635,15 +707,44 @@ class Editor:
                 mode=data.get('edit_mode','skill')
                 if mode not in ('skill','template','manual'):raise ValueError('Modo de edición inválido. La edición automática estará disponible próximamente.')
                 skill=self.item('skills',data.get('skill_id')) if mode=='skill' else None
-                template=self.item('templates',data.get('template_id')) if mode=='template' else None
+                template=self.item('templates',data.get('template_id')) if mode in ('template','manual') and data.get('template_id') else None
                 if mode=='skill' and not skill:raise ValueError('Selecciona una skill guardada.')
                 if mode=='template' and not template:raise ValueError('Selecciona una plantilla guardada.')
+                if data.get('template_id') and not template:raise ValueError('La plantilla base ya no está disponible.')
                 recipe=template['settings'] if template else skill['settings'] if skill else {}
                 overrides={} if mode=='template' else style(data.get('overrides',{}),True)
                 settings=style({**({'caption':'none'} if mode=='template' else {}),**recipe,**overrides})
                 if settings['logo_id'] and not self.logo_path(settings['logo_id']).is_file():raise ValueError('Selecciona un PNG guardado.')
                 subs=data.get('subtitles','')
                 if subs:parse_subtitles(subs)
+                timeline=data.get('timeline') or {}
+                if not isinstance(timeline,dict):raise ValueError('Configuración de línea de tiempo inválida.')
+                raw_segments=timeline.get('segments',[{'start':a,'end':b}])
+                if not isinstance(raw_segments,list) or not 1<=len(raw_segments)<=100:raise ValueError('La línea de tiempo admite de 1 a 100 segmentos de video.')
+                segments=[];previous=a
+                for row in raw_segments:
+                    if not isinstance(row,dict):raise ValueError('Segmento de video inválido.')
+                    start,end=float(row.get('start')),float(row.get('end'))
+                    if not all(math.isfinite(v) for v in (start,end)) or start<a or end>b or end-start<.1 or start<previous-.001:raise ValueError('Los segmentos deben estar ordenados y dentro del clip.')
+                    segments.append({'start':start,'end':end});previous=end
+                raw_layers=timeline.get('layers') or []
+                if not isinstance(raw_layers,list) or len(raw_layers)>50:raise ValueError('La línea de tiempo admite hasta 50 capas de texto o imagen.')
+                layers=[]
+                for row in raw_layers:
+                    if not isinstance(row,dict) or row.get('type') not in ('text','image'):raise ValueError('Tipo de capa inválido.')
+                    start,end=float(row.get('start')),float(row.get('end'));x,y=float(row.get('x',50)),float(row.get('y',50));width=float(row.get('width',40))
+                    if not all(math.isfinite(v) for v in (start,end,x,y,width)) or not a<=start<end<=b or not 0<=x<=100 or not 0<=y<=100 or not 1<=width<=100:raise ValueError('Tiempo, posición o tamaño de capa inválido.')
+                    layer={'id':str(row.get('id',''))[:64],'type':row['type'],'start':start,'end':end,'x':x,'y':y,'width':width}
+                    if row['type']=='text':
+                        text=str(row.get('text','')).strip();color=str(row.get('color','#ffffff'));size=float(row.get('size',48))
+                        if not text or len(text)>300 or not re.fullmatch(r'#[a-fA-F0-9]{6}',color) or not math.isfinite(size) or not 12<=size<=180:raise ValueError('Texto, color o tamaño de capa inválido.')
+                        layer.update(text=text,color=color,size=size)
+                    else:
+                        image_id=str(row.get('image_id',''))
+                        if not re.fullmatch('[a-f0-9]{32}',image_id) or not self.logo_path(image_id).is_file():raise ValueError('Selecciona una imagen PNG guardada.')
+                        layer['image_id']=image_id
+                    layers.append(layer)
+                timeline={'segments':segments,'layers':layers}
                 with self.lock:
                     jobpath=self.root/jid/'job.json'
                     if not jobpath.exists():raise ValueError('Stream no encontrado.')
@@ -651,7 +752,7 @@ class Editor:
                     c=next((c for c in job.get('clips',[]) if c['file']==clip),None)
                     if job['status']!='complete' or not c:raise ValueError('Clip no disponible.')
                     if any(json.loads(p.read_text()).get('status') in ('running','queued','uploading') for p in self.root.glob('*/job.json')):raise ValueError('Espera a que termine el stream activo.')
-                    config={'start':a,'end':b,'settings':settings,'subtitles':subs,'language':job['config'].get('language'),'edit_mode':mode,'skill':skill,'template':template}
+                    config={'start':a,'end':b,'settings':settings,'subtitles':subs,'language':job['config'].get('language'),'edit_mode':mode,'skill':skill,'template':template,'timeline':timeline}
                     folder,state=self.task('render',job_id=jid,clip=clip,title=c.get('title',clip),config=config)
                     try:
                         try:os.link(self.root/jid/clip,folder/'source.mp4')
