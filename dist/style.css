@@ -121,3 +121,4 @@
 .timeline-tracks{position:relative}.timeline-resize-handle{position:absolute;top:0;width:7px;height:100%;background:#ffffffaa;cursor:ew-resize;z-index:2}.timeline-resize-handle.start{left:0;border-radius:5px 0 0 5px}.timeline-resize-handle.end{right:0;border-radius:0 5px 5px 0}
 #timelineCanvas{touch-action:none;cursor:grab}#timelineCanvas:active{cursor:grabbing}.timeline-block{touch-action:none}
 #timelineTracks>.timeline-track:nth-child(2) .timeline-block{background:#286d5d;border-color:#70cca8}
+.timeline-saved-image{grid-column:1/-1;font-size:11px}.timeline-saved-image select{width:100%;box-sizing:border-box;margin-top:5px}
