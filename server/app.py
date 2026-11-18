@@ -182,9 +182,9 @@ class Handler(BaseHTTPRequestHandler):
                         self.wfile.write(chunk); remaining-=len(chunk)
                 return
             except (BrokenPipeError,ConnectionResetError): return
-        if path=='/' or path in ('/app.js','/theme.js','/editing.js','/storage.js','/style.css','/clipforge-source.zip'):
+        if path=='/' or path in ('/app.js','/theme.js','/editing.js','/storage.js','/style.css','/template-vertical.svg','/clipforge-source.zip'):
             file=Path(__file__).parent.parent/'dist'/('index.html' if path=='/' else path[1:])
-            body=file.read_bytes(); self.send_response(200); self.send_header('Content-Type',{'/':'text/html','/app.js':'text/javascript','/theme.js':'text/javascript','/editing.js':'text/javascript','/storage.js':'text/javascript','/style.css':'text/css','/clipforge-source.zip':'application/zip'}[path]); self.send_header('Content-Length',str(len(body))); self.end_headers(); self.wfile.write(body); return
+            body=file.read_bytes(); self.send_response(200); self.send_header('Content-Type',{'/':'text/html','/app.js':'text/javascript','/theme.js':'text/javascript','/editing.js':'text/javascript','/storage.js':'text/javascript','/style.css':'text/css','/template-vertical.svg':'image/svg+xml','/clipforge-source.zip':'application/zip'}[path]); self.send_header('Content-Length',str(len(body))); self.end_headers(); self.wfile.write(body); return
         if not self.authorized(): return
         if EDITING.handle(self,'GET',path,q):return
         if path=='/health':return self.reply({'ok':True,'version':VERSION,'individual_editing':True,'range_selection':True,'semantic':ai_ready(),'provider':ai_provider(),'fallback':','.join(provider_chain()[1:]) or None,'fallbacks':provider_chain()[1:],'url_import':True,'providers':{p:{'configured':provider_ready(p),'model':provider_model(p)} for p in DEFAULT_MODELS},'max_bytes':MAX_BYTES})

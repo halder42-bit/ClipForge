@@ -37,7 +37,7 @@
     const item=library?.templates?.find(x=>x.id==='vertical')||library?.templates?.[0];
     if(!item){root.textContent='No hay una plantilla vertical disponible todavía.';E('clipEditRender').disabled=true;return;}
     const isSelected=selectedTemplateId===item.id,card=document.createElement('button');card.type='button';card.className='template-card'+(isSelected?' selected':'');card.setAttribute('role','radio');card.setAttribute('aria-checked',String(isSelected));card.setAttribute('aria-label','Seleccionar plantilla '+item.name);
-    const art=document.createElement('img');art.className='template-card-art';art.src='/template-vertical.svg?v=0.11.0';art.alt='Ilustración vertical: título arriba, una persona en el video y LOGO abajo';
+    const art=document.createElement('img');art.className='template-card-art';art.src='/template-vertical.svg?v=0.11.1';art.alt='Ilustración vertical: título arriba, una persona en el video y LOGO abajo';
     const info=document.createElement('span');info.className='template-card-info';const name=document.createElement('strong');name.textContent=item.id==='vertical'?'Vertical · subtítulos dinámicos':item.name;
     const details=document.createElement('span');details.className='template-card-tags';details.textContent='9:16  ·  Recorte centrado  ·  Subtítulos palabra por palabra';
     const selected=document.createElement('span');selected.className='template-card-selected';selected.textContent=isSelected?'✓ Seleccionada':'Elegir plantilla';info.append(name,details,selected);card.append(art,info);
