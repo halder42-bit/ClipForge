@@ -1,6 +1,13 @@
-# Estado de ClipForge — 0.9.3
+# Estado de ClipForge — 0.9.4
 
 Base de la actualización: main 0.7.0, commit `3bb12edd7e0dc8a487e6551a7aeb0878a1d0c2ee`. Fecha de revisión: 2026-11-17.
+
+## Entrega 0.9.4
+
+- Los errores de la cadena visual se informan como fallos de IA y dejan disponible el borrador local; no se muestran como error de descarga de video.
+- Las plantillas guardan solo parámetros detectados o activados manualmente. Lo no detectado queda omitido, sin marcar ni guardar.
+- El análisis local no asigna encuadre ni estilo de subtítulos que no haya medido. Aplicar una plantilla sin un caption explícito no añade subtítulos.
+- La posición/tamaño del PNG se conserva solo cuando la IA infiere las tres medidas de geometría; la imagen del logo sigue siendo una selección manual.
 
 ## Entrega 0.9.3
 
