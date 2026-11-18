@@ -335,8 +335,13 @@ class Editor:
         cues=[];spoken=[];note=''
         if settings['remove_fillers'] or settings['remove_silence'] or (settings['caption']!='none' and not config.get('subtitles')):
             if not audio:raise ValueError('El clip no tiene audio para transcribir y detectar voz.')
-            spoken=self.transcribe(folder,cut,length,config.get('language'),update,
-                vad_min_silence=settings['silence_min'] if settings['remove_silence'] else None)
+            try:
+                spoken=self.transcribe(folder,cut,length,config.get('language'),update,
+                    vad_min_silence=settings['silence_min'] if settings['remove_silence'] else None)
+            except ModuleNotFoundError as exc:
+                if exc.name not in ('faster_whisper','ctranslate2'):raise
+                if not config.get('subtitles'):raise ValueError('Instala Faster Whisper para generar subtítulos o detectar la voz localmente.') from exc
+                note+='Faster Whisper no está instalado; se usará la detección por nivel de audio como respaldo. '
         if settings['caption']!='none':
             if config.get('subtitles'):
                 for c in parse_subtitles(config['subtitles']):
@@ -345,7 +350,7 @@ class Editor:
                         tokens=c['text'].split();step=(c['end']-c['start'])/max(1,len(tokens))
                         words=[{'word':t,'start':max(0,c['start']+i*step-a),'end':min(length,c['start']+(i+1)*step-a)} for i,t in enumerate(tokens) if c['start']+(i+1)*step>a and c['start']+i*step<b]
                         cues.append({**c,'start':x,'end':y,'words':words})
-                note='Tiempos por palabra aproximados del SRT/VTT. '
+                note+='Tiempos por palabra aproximados del SRT/VTT. '
             else:cues=spoken
             if not cues:raise ValueError('No hay subtítulos en el tramo. Elige Sin subtítulos o importa un SRT/VTT válido.')
         removals=[]
