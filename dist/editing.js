@@ -160,10 +160,10 @@
       if(choices[key])for(const [v,t] of Object.entries(choices[key])){const o=document.createElement('option');o.value=v;o.textContent=t;control.append(o);}
       else if(booleanKeys.includes(key))control.type='checkbox';else if(numberKeys.includes(key)){control.type='number';control.step='any';}else control.type=['color','highlight','title_color'].includes(key)?'color':'text';
       if(booleanKeys.includes(key))control.checked=value[key]??defaults[key];else control.value=value[key]??defaults[key];
-      if(assetKind==='skills'){
+      if(assetKind==='skills'||assetKind==='templates'){
         const apply=document.createElement('input');apply.type='checkbox';apply.checked=Object.hasOwn(value,key);apply.setAttribute('aria-label','Aplicar '+labels[key]);control.disabled=!apply.checked;
         apply.onchange=()=>{control.disabled=!apply.checked;if(!apply.checked)delete selected[key];else selected[key]=booleanKeys.includes(key)?control.checked:numberKeys.includes(key)?Number(control.value):control.value;E('editAssetSettings').value=JSON.stringify(selected);};
-        label.append(apply,document.createTextNode(' Aplicar (sin marcar: heredar plantilla)'));
+        label.append(apply,document.createTextNode(assetKind==='skills'?' Aplicar (sin marcar: heredar plantilla)':' Aplicar (sin marcar: omitir este ajuste)'));
       }
       control.onchange=()=>{selected[key]=booleanKeys.includes(key)?control.checked:numberKeys.includes(key)?Number(control.value):control.value;E('editAssetSettings').value=JSON.stringify(selected);};label.append(control);E('editAssetControls').append(label);
     }
@@ -172,7 +172,7 @@
     const started=Date.now();
     while(mine===assetEpoch){if(Date.now()-started>360000)throw Error('La consulta superó 6 minutos. Ya puedes volver al editor; el motor conserva la tarea. Revisa su conexión antes de reintentar.');const state=await api('/editing/tasks/'+id);if(mine!==assetEpoch)return;E('editAssetProgress').value=state.progress||0;if(assetKind==='templates')E('editReferenceProgress').value=state.progress||0;if(assetKind==='skills')E('editSkillProgress').value=state.progress||0;E('editAssetStatus').textContent=state.message+' · '+Math.round(state.progress||0)+'%';
       if(state.status==='failed')throw Error((state.message||'No se pudo interpretar la receta.').replace(/^(?:ValueError|TypeError|RuntimeError|Error):\s*/,''));
-      if(state.status==='complete'){const result=state.result;if(!E('editAssetName').value&&result.name)E('editAssetName').value=result.name;assetSettings({...result.settings,logo_id:assetKind==='templates'?E('editTemplateLogo').value:''});E('editAssetDescription').textContent=result.description||'';
+      if(state.status==='complete'){const result=state.result;if(!E('editAssetName').value&&result.name)E('editAssetName').value=result.name;const logoMeasured=['logo_x','logo_y','logo_width'].every(key=>Object.hasOwn(result.settings||{},key));if(assetKind==='templates'&&!logoMeasured)E('editTemplateLogo').value='';assetSettings({...result.settings,logo_id:assetKind==='templates'&&logoMeasured?E('editTemplateLogo').value:''});E('editAssetDescription').textContent=result.description||'';
         E('editAssetUnsupported').textContent=result.unsupported?.length?'Elementos que requieren revisión: '+result.unsupported.join(' · '):'';referenceId=result.reference_id||null;compiled=true;return;}
       await new Promise(resolve=>setTimeout(resolve,1500));
     }
