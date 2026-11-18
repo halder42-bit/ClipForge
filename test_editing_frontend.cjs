@@ -3,7 +3,8 @@ const all=[],ids=new Map();
 function node(){const classes=new Set();const n={children:[],listeners:{},value:'',files:[],checked:false,disabled:false,style:{},textContent:'',className:'',classList:{add(x){classes.add(x)},remove(x){classes.delete(x)},toggle(x,on){if(on)classes.add(x);else classes.delete(x)},contains(x){return classes.has(x)}},append(...items){this.children.push(...items)},replaceChildren(){this.children=[]},setAttribute(k,v){this[k]=v},removeAttribute(k){delete this[k]},addEventListener(k,fn){this.listeners[k]=fn},showModal(){this.open=true},close(){this.open=false;this.listeners.close?.()},pause(){},load(){},focus(){},setPointerCapture(i){this.pointer=i},hasPointerCapture(i){return this.pointer===i},releasePointerCapture(){this.pointer=null},getBoundingClientRect(){return {width:600,left:0}}};all.push(n);return n;}
 const E=id=>{if(!ids.has(id))ids.set(id,node());return ids.get(id)};
 const recipe={aspect:'original',fit:'contain',caption:'pop',font_size:42,color:'#ffffff',highlight:'#ffdc43',position:'bottom',normalize:false};
-const library={skills:[{id:'clean',name:'Limpia',instructions:'Mantén contexto',settings:{}}],templates:[{id:'original',name:'Original',settings:recipe}]};
+const fireRecipe={...recipe,aspect:'vertical',fit:'contain',caption:'plain',color:'#ffffff',caption_case:'upper',caption_words:2,caption_y:95,remove_silence:true,silence_min:.35,silence_padding:.08};
+const library={skills:[{id:'clean',name:'Limpia',instructions:'Mantén contexto',settings:{}}],templates:[{id:'vertical',name:'Clips Fuego Sencillos',settings:fireRecipe,builtin:true}]};
 let fail=false,requests=[],renderState={id:'edit1',status:'complete',progress:100,message:'Lista',url:'/editing/files/edit1/output.mp4?signature=x'};
 const context={document:{getElementById:E,createElement:node,createTextNode:text=>({textContent:text}),querySelectorAll:selector=>all.filter(n=>n.className.split(' ').includes(selector.slice(1)))},window:{},Object,Number,Math,Date,JSON,URL,console,base:'http://localhost:8000',token:'test',health:{individual_editing:true},signed:async()=>'/video.mp4',message(){},setTimeout:fn=>{fn();},api:async(path,options={})=>{
  requests.push({path,options});if(fail)throw Error('Sin conexión');
@@ -33,8 +34,9 @@ vm.createContext(context);vm.runInContext(fs.readFileSync('dist/editing.js','utf
  // Imported structured recipes persist via the actual endpoint, not localStorage.
  E('addEditSkill').onclick();E('importSkillFile').files=[{name:'skill.json',size:50,text:async()=>JSON.stringify({name:'Mi skill',instructions:'Pop',settings:{caption:'pop'}})}];
  await E('importSkillFile').onchange();assert.equal(E('saveEditAsset').disabled,false);await E('saveEditAsset').onclick();assert.equal(E('editSkill').value,'custom');
- // Edit creates a new render, then exposes a signed output; failed polling is resumable.
- await E('clipEditRender').onclick();const post=requests.find(x=>x.path==='/editing/renders');const payload=JSON.parse(post.options.body);assert.equal(payload.start,0);assert.equal(payload.end,60);assert.equal(payload.skill_id,'custom');
+ // Seleccionar la tarjeta aplica la plantilla automática y crea una versión nueva.
+ const templateCard=E('templateCards').children[0];assert.ok(templateCard);templateCard.onclick();assert.equal(E('editTemplate').value,'vertical');assert.match(E('editModeInfo').textContent,/MAYÚSCULAS/);
+ await E('clipEditRender').onclick();const post=requests.find(x=>x.path==='/editing/renders');const payload=JSON.parse(post.options.body);assert.equal(payload.start,0);assert.equal(payload.end,60);assert.equal(payload.edit_mode,'template');assert.equal(payload.template_id,'vertical');assert.equal(payload.skill_id,undefined);
  assert.match(E('clipEditDownload').href,/download=1/);assert.equal(E('clipEditOutput').classList.contains('hidden'),false);
  // Leaving an in-flight recipe request must not overwrite a newly opened form.
  const originalApi=context.api;let finishCompile;
