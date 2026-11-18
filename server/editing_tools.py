@@ -2,15 +2,18 @@
 import json, math, re, unicodedata
 
 EXTRA_DEFAULTS = dict(zoom=100, focus_x=50, focus_y=50, title='', title_y=12,
-    title_size=48, title_color='#ffffff', logo_id='', logo_x=88, logo_y=12, logo_width=16,
+    title_size=48, title_color='#ffffff', title_bg_enabled=False, title_bg_color='#ffffff',
+    title_bg_shape='rounded', title_bg_fit='fit', title_bg_opacity=100, title_bg_padding=18,
+    logo_id='', logo_x=88, logo_y=12, logo_width=16,
     remove_silence=False, silence_db=-35, silence_min=.5, silence_padding=.12,
     remove_fillers=False, filler_words='eh, em, este, o sea', fps=60,
-    caption_words=4, caption_y=84, caption_outline=2, caption_shadow=1)
+    caption_words=4, caption_y=84, caption_outline=2, caption_shadow=1, caption_case='title')
 BOUNDS = dict(zoom=(100,400), focus_x=(0,100), focus_y=(0,100), title_y=(5,95),
-    title_size=(20,100), logo_x=(0,100), logo_y=(0,100), logo_width=(3,40),
+    title_size=(20,100), title_bg_opacity=(0,100), title_bg_padding=(0,60),
+    logo_x=(0,100), logo_y=(0,100), logo_width=(3,100),
     silence_db=(-60,-15), silence_min=(.2,3), silence_padding=(0,.5),
     caption_words=(1,8), caption_y=(5,95), caption_outline=(0,8), caption_shadow=(0,8))
-CAPTION_KEYS = ('caption','font_size','color','highlight','position','caption_words','caption_y','caption_outline','caption_shadow')
+CAPTION_KEYS = ('caption','font_size','color','highlight','position','caption_words','caption_y','caption_outline','caption_shadow','caption_case')
 
 def extra_value(key, value):
     if key in BOUNDS:
@@ -18,15 +21,21 @@ def extra_value(key, value):
         if isinstance(value,bool) or not isinstance(value,(int,float)) or not math.isfinite(value) or not lo<=value<=hi:
             raise ValueError(f'{key}: usa un número entre {lo} y {hi}.')
         return int(value) if key=='caption_words' else value
-    if key in ('remove_silence','remove_fillers'):
+    if key in ('remove_silence','remove_fillers','title_bg_enabled'):
         if not isinstance(value,bool):raise ValueError(key+': usa verdadero o falso.')
     elif key=='fps':
         if isinstance(value,bool) or value not in (30,60):raise ValueError('FPS debe ser 30 o 60.')
     elif key in ('title','filler_words'):
         if not isinstance(value,str) or len(value)>(140 if key=='title' else 200):raise ValueError('Texto demasiado largo: '+key)
         value=value.replace('\n',' ').replace('\r',' ')
-    elif key=='title_color':
+    elif key in ('title_color','title_bg_color'):
         if not isinstance(value,str) or not re.fullmatch('#[a-fA-F0-9]{6}',value):raise ValueError('Color de título inválido.')
+    elif key=='caption_case':
+        if value not in ('upper','lower','title'):raise ValueError('Formato de mayúsculas de subtítulos inválido.')
+    elif key=='title_bg_shape':
+        if value not in ('square','rounded'):raise ValueError('Forma de fondo del título inválida.')
+    elif key=='title_bg_fit':
+        if value not in ('fit','wide'):raise ValueError('Ancho de fondo del título inválido.')
     elif key=='logo_id':
         if not isinstance(value,str) or (value and not re.fullmatch('[a-f0-9]{32}',value)):raise ValueError('Logo inválido.')
     else:raise ValueError('Ajuste no admitido: '+key)
@@ -53,10 +62,14 @@ def local_recipe(text, validate):
     result={};unknown=[]
     aliases={'formato':'aspect','encuadre':'fit','escala':'zoom','zoom':'zoom','titulo':'title','texto superior':'title',
         'subtitulos':'caption','tamano de letra':'font_size','color':'color','posicion':'position','normalizar':'normalize',
+        'fondo del titulo':'title_bg_enabled','color de fondo del titulo':'title_bg_color','forma del fondo':'title_bg_shape',
+        'ancho del fondo':'title_bg_fit','mayusculas':'caption_case','capitalizacion':'caption_case',
         'eliminar silencios':'remove_silence','eliminar espacios mudos':'remove_silence','espacios mudos':'remove_silence','eliminar muletillas':'remove_fillers','muletillas':'filler_words','normalizar volumen':'normalize','posicion de subtitulos':'position'}
     values={'9:16':'vertical','16:9':'landscape','1:1':'square','original':'original','centrado':'cover','llenar':'cover',
         'conservar':'contain','conservar todo':'contain','original limpio':'original','original hasta 1920 px':'original','bandas negras':'contain','mantener todo':'contain','recortar al centro':'cover','llenar recortando':'cover','rellenar':'cover','zoom al centro':'cover','pop':'pop','animados':'pop','palabra destacada':'karaoke','sin subtitulos':'none',
-        'clasicos':'plain','animados pop':'pop','subtitulos animados':'pop','arriba':'top','abajo':'bottom','centro':'center','centrado':'center','si':True,'true':True,'no':False,'false':False}
+        'clasicos':'plain','animados pop':'pop','subtitulos animados':'pop','arriba':'top','abajo':'bottom','centro':'center','centrado':'center',
+        'redondeado':'rounded','esquinas redondeadas':'rounded','cuadrado':'square','acompañar el texto':'fit','ajustado al texto':'fit','ancho fijo':'wide',
+        'tt mayusculas':'upper','mayusculas':'upper','tt minusculas':'lower','minusculas':'lower','titulo':'title','tt':'title','si':True,'true':True,'no':False,'false':False}
     for line in text.splitlines():
         line=re.sub(r'\*{1,2}|__|`','',line.strip().lstrip('-* ')).strip()
         if not line or line.startswith('#'):continue

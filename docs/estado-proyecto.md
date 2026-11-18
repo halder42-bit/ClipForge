@@ -1,6 +1,14 @@
-# Estado de ClipForge — 0.8.2
+# Estado de ClipForge — 0.9.0
 
 Base de la actualización: main 0.7.0, commit `3bb12edd7e0dc8a487e6551a7aeb0878a1d0c2ee`. Fecha de revisión: 2026-11-16.
+
+## Entrega 0.9.0
+
+- Editor individual con selector exclusivo: skill, plantilla o manual. La skill precarga controles editables; la plantilla aplica solo su estilo completo; automático queda visible como próximamente, deshabilitado.
+- La interfaz muestra un resumen de la skill, sin desplegar su texto de instrucciones.
+- Logo hasta 100% del ancho. Título con fondo de color, opacidad, forma cuadrada/redondeada y ancho que acompaña al texto o fijo.
+- Subtítulos con formato TT, tt o Tt; la selección se incluye en los ajustes de skills, plantillas y estilos.
+- Añadida dependencia Pillow para preparar el recuadro del título en la exportación.
 
 ## Entrega 0.8.2
 

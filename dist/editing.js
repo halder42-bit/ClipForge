@@ -1,10 +1,10 @@
 /* Individual editor. Recipes are data, never executable browser code. */
 (()=>{
   const E=id=>document.getElementById(id);
-  let job=null,clip=null,library=null,range={start:0,end:0},duration=0,loaded=false,epoch=0,taskId=null;
+  let job=null,clip=null,library=null,range={start:0,end:0},duration=0,loaded=false,epoch=0,taskId=null,editMode='skill';
   let selectMode=false,selection=null,currentJob=null,assetKind=null,assetBusy=false,compiled=false,referenceId=null,referenceURL=null;
-  const defaults={aspect:'original',fit:'contain',caption:'pop',font_size:42,color:'#ffffff',highlight:'#ffdc43',position:'bottom',normalize:false,zoom:100,focus_x:50,focus_y:50,title:'',title_y:12,title_size:48,title_color:'#ffffff',logo_id:'',logo_x:88,logo_y:12,logo_width:16,remove_silence:false,silence_db:-35,silence_min:.5,silence_padding:.12,remove_fillers:false,filler_words:'eh, em, este, o sea',fps:60,caption_words:4,caption_y:84,caption_outline:2,caption_shadow:1};
-  const fields={aspect:'editAspect',fit:'editFit',caption:'editCaption',font_size:'editFontSize',color:'editColor',highlight:'editHighlight',position:'editPosition',normalize:'editNormalize',zoom:'editZoom',focus_x:'editFocusX',focus_y:'editFocusY',title:'editTitle',title_y:'editTitleY',title_size:'editTitleSize',title_color:'editTitleColor',logo_id:'editLogo',logo_x:'editLogoX',logo_y:'editLogoY',logo_width:'editLogoWidth',remove_silence:'editRemoveSilence',silence_db:'editSilenceDB',silence_min:'editSilenceMin',silence_padding:'editSilencePadding',remove_fillers:'editRemoveFillers',filler_words:'editFillers',fps:'editFPS',caption_words:'editCaptionWords',caption_y:'editCaptionY',caption_outline:'editCaptionOutline',caption_shadow:'editCaptionShadow'};
+  const defaults={aspect:'original',fit:'contain',caption:'pop',font_size:42,color:'#ffffff',highlight:'#ffdc43',position:'bottom',normalize:false,zoom:100,focus_x:50,focus_y:50,title:'',title_y:12,title_size:48,title_color:'#ffffff',title_bg_enabled:false,title_bg_color:'#ffffff',title_bg_shape:'rounded',title_bg_fit:'fit',title_bg_opacity:100,title_bg_padding:18,logo_id:'',logo_x:88,logo_y:12,logo_width:16,remove_silence:false,silence_db:-35,silence_min:.5,silence_padding:.12,remove_fillers:false,filler_words:'eh, em, este, o sea',fps:60,caption_words:4,caption_y:84,caption_outline:2,caption_shadow:1,caption_case:'title'};
+  const fields={aspect:'editAspect',fit:'editFit',caption:'editCaption',font_size:'editFontSize',color:'editColor',highlight:'editHighlight',position:'editPosition',normalize:'editNormalize',zoom:'editZoom',focus_x:'editFocusX',focus_y:'editFocusY',title:'editTitle',title_y:'editTitleY',title_size:'editTitleSize',title_color:'editTitleColor',title_bg_enabled:'editTitleBgEnabled',title_bg_color:'editTitleBgColor',title_bg_shape:'editTitleBgShape',title_bg_fit:'editTitleBgFit',title_bg_opacity:'editTitleBgOpacity',title_bg_padding:'editTitleBgPadding',logo_id:'editLogo',logo_x:'editLogoX',logo_y:'editLogoY',logo_width:'editLogoWidth',remove_silence:'editRemoveSilence',silence_db:'editSilenceDB',silence_min:'editSilenceMin',silence_padding:'editSilencePadding',remove_fillers:'editRemoveFillers',filler_words:'editFillers',fps:'editFPS',caption_words:'editCaptionWords',caption_y:'editCaptionY',caption_outline:'editCaptionOutline',caption_shadow:'editCaptionShadow',caption_case:'editCaptionCase'};
   const jsonPost=(url,data)=>api(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
   const show=(id,yes)=>E(id).classList.toggle('hidden',!yes);
   const error=e=>{E('clipEditError').textContent=e?.message||String(e||'');};
@@ -14,16 +14,21 @@
     pause();for(const [id,k] of [['clipEditTrim',1],['clipEditOptions',2],['editAssetForm',3],['clipEditRenderState',4]])show(id,n===k);
     E('editStepLabel').textContent=({1:'1 · Selecciona el tramo',2:'2 · Configura la edición',3:'Biblioteca de edición',4:'3 · Tu clip editado'})[n];error('');if(n===2)updatePreview();
   }
-  const booleanKeys=['normalize','remove_silence','remove_fillers'];
+  const booleanKeys=['normalize','remove_silence','remove_fillers','title_bg_enabled'];
   const numberKeys=Object.keys(defaults).filter(k=>typeof defaults[k]==='number');
-  const captionKeys=['caption','font_size','color','highlight','position','caption_words','caption_y','caption_outline','caption_shadow'];
+  const captionKeys=['caption','font_size','color','highlight','position','caption_words','caption_y','caption_outline','caption_shadow','caption_case'];
   let assetEpoch=0,uploadXHR=null,logoImage=null,previewLogo='',previewLoop=false;
   function settings(){const s={};for(const [k,id] of Object.entries(fields))s[k]=booleanKeys.includes(k)?E(id).checked:numberKeys.includes(k)?Number(E(id).value):E(id).value;return s;}
   function fill(s){s={...defaults,...s};for(const [k,id] of Object.entries(fields)){if(booleanKeys.includes(k))E(id).checked=!!s[k];else E(id).value=s[k];}updatePreview();}
   function useRecipe(){
     const skill=library.skills.find(x=>x.id===E('editSkill').value),template=library.templates.find(x=>x.id===E('editTemplate').value);
-    fill({...defaults,...template?.settings,...skill?.settings});
-    E('editSkillInfo').textContent=(skill?.instructions||'')+(skill?.unsupported?' · '+skill.unsupported:'');E('editTemplateInfo').textContent=(template?.description||'Ajusta el estilo antes de editar.')+(template?.unsupported?' · '+template.unsupported:'');
+    const chosen=editMode==='skill'?skill:editMode==='template'?template:null;
+    fill({...defaults,...chosen?.settings});
+    show('skillModeFields',editMode==='skill');show('templateModeFields',editMode==='template');show('editStyleFields',editMode!=='template');
+    E('editSkillInfo').textContent=skill?'Los ajustes de la skill ya están cargados. Puedes afinarlos en los controles antes de exportar.':'';
+    E('editTemplateInfo').textContent=template?'Esta plantilla aplica sus ajustes guardados como un estilo completo.':'';
+    E('editModeInfo').textContent=editMode==='skill'?'La skill precarga los controles manuales; puedes modificarlos para este clip.':editMode==='template'?'Se aplicará únicamente la plantilla seleccionada.':'Configura el clip desde cero con los controles manuales.';
+    updateDeleteButtons();
   }
   async function loadLibrary(kind,id){
     const oldSkill=E('editSkill').value,oldTemplate=E('editTemplate').value;
@@ -68,7 +73,8 @@
   E('clipEditVideo').onplay=()=>{if(E('clipEditVideo').currentTime<range.start||E('clipEditVideo').currentTime>=range.end)E('clipEditVideo').currentTime=range.start;};
   E('clipEditFull').onclick=()=>{range={start:0,end:duration};drawRange();};
   E('clipEditNext').onclick=()=>{if(loaded){step(2);E('clipEditVideo').currentTime=range.start;updatePreview();}};E('clipEditBack').onclick=()=>step(1);
-  E('editSkill').onchange=E('editTemplate').onchange=()=>{useRecipe();updateDeleteButtons();};
+  E('editSkill').onchange=E('editTemplate').onchange=()=>useRecipe();
+  document.querySelectorAll('input[name="editMode"]').forEach(r=>r.onchange=()=>{if(r.checked&&r.value!=='automatic'){editMode=r.value;useRecipe();}});
   E('clearEditSubtitles').onclick=()=>{E('editSubtitles').value='';};
   async function versions(){
     const mine=epoch,rows=await api('/editing/renders?job='+job.id+'&clip='+encodeURIComponent(clip.file));
@@ -81,7 +87,7 @@
     job=j;clip=c;const mine=++epoch;loaded=false;duration=0;range={start:0,end:0};taskId=null;
     E('clipEditTitle').textContent=c.title||'Editar clip';E('editSubtitles').value='';E('clipEditVideo').removeAttribute('src');E('clipEditOutput').removeAttribute('src');
     E('clipEditDialog').showModal();step(1);drawRange();
-    try{if(!health?.individual_editing)throw Error('Actualiza el motor a 0.8.2 para editar clips.');await loadLibrary();const url=await signed(j.id,c.file);if(mine!==epoch)return;E('clipEditVideo').src=url;E('clipEditVideo').load();await versions();}
+    try{if(!health?.individual_editing)throw Error('Actualiza el motor a 0.9.0 para editar clips.');await loadLibrary();const url=await signed(j.id,c.file);if(mine!==epoch)return;E('clipEditVideo').src=url;E('clipEditVideo').load();await versions();}
     catch(e){if(mine===epoch)error(e);}
   }
   function close(){++assetEpoch;uploadXHR?.abort();busy(false);E('clipEditDialog').close();}
@@ -109,7 +115,7 @@
   E('clipEditRender').onclick=async()=>{
     E('clipEditRender').disabled=true;error('');
     try{let subtitles='';const file=E('editSubtitles').files[0];if(file){if(file.size>200000)throw Error('Subtítulos: máximo 200 KB.');subtitles=await file.text();}
-      const state=await jsonPost('/editing/renders',{job_id:job.id,clip:clip.file,start:range.start,end:range.end,skill_id:E('editSkill').value,template_id:E('editTemplate').value,overrides:settings(),subtitles});
+      const state=await jsonPost('/editing/renders',{job_id:job.id,clip:clip.file,start:range.start,end:range.end,edit_mode:editMode,skill_id:editMode==='skill'?E('editSkill').value:'',template_id:editMode==='template'?E('editTemplate').value:'',overrides:editMode==='template'?{}:settings(),subtitles});
       taskId=state.id;step(4);await watchRender(taskId,++epoch);
     }catch(e){error(e);}finally{E('clipEditRender').disabled=false;}
   };
@@ -144,8 +150,8 @@
   function busy(v){assetBusy=v;show('editSkillProgress',(v||compiled)&&assetKind==='skills');if(v){E('editAssetProgress').removeAttribute('value');E('editSkillProgress').removeAttribute('value');}for(const id of ['compileEditSkill','analyzeEditReference','importSkillFile','importTemplateFile','editReference','editAssetName','editSkillText','editAssetSettings'])E(id).disabled=v;E('saveEditAsset').disabled=v||!compiled;show('editAssetProgress',v);}
   function assetSettings(value){
     E('editAssetSettings').value=JSON.stringify(value);E('editAssetControls').replaceChildren();
-    const labels={aspect:'Formato',fit:'Encuadre',caption:'Subtítulos',position:'Posición',font_size:'Tamaño de letra',color:'Color del texto',highlight:'Color destacado',normalize:'Normalizar audio',zoom:'Zoom (%)',focus_x:'Centro horizontal (%)',focus_y:'Centro vertical (%)',title:'Título',title_y:'Altura título (%)',title_size:'Tamaño título',title_color:'Color título',logo_id:'ID de logo guardado',logo_x:'Logo horizontal (%)',logo_y:'Logo vertical (%)',logo_width:'Ancho logo (%)',remove_silence:'Eliminar silencios',silence_db:'Umbral (dB)',silence_min:'Silencio mínimo (s)',silence_padding:'Margen voz (s)',remove_fillers:'Eliminar muletillas',filler_words:'Lista de muletillas',fps:'FPS',caption_words:'Palabras por grupo',caption_y:'Altura subtítulos (%)',caption_outline:'Contorno',caption_shadow:'Sombra'};
-    const choices={aspect:{original:'Original',vertical:'Vertical 9:16',square:'Cuadrado',landscape:'Horizontal'},fit:{contain:'Conservar todo',cover:'Recortar al centro'},caption:{none:'Sin subtítulos',plain:'Clásicos',pop:'Animados pop',karaoke:'Palabra destacada',fade:'Entrada suave',slide:'Entrada desde abajo'},position:{bottom:'Abajo',center:'Centro',top:'Arriba'}};
+    const labels={aspect:'Formato',fit:'Encuadre',caption:'Subtítulos',position:'Posición',font_size:'Tamaño de letra',color:'Color del texto',highlight:'Color destacado',normalize:'Normalizar audio',zoom:'Zoom (%)',focus_x:'Centro horizontal (%)',focus_y:'Centro vertical (%)',title:'Título',title_y:'Altura título (%)',title_size:'Tamaño título',title_color:'Color título',title_bg_enabled:'Fondo del título',title_bg_color:'Color de fondo',title_bg_shape:'Forma del fondo',title_bg_fit:'Ancho del fondo',title_bg_opacity:'Opacidad del fondo (%)',title_bg_padding:'Relleno del fondo (%)',logo_id:'ID de logo guardado',logo_x:'Logo horizontal (%)',logo_y:'Logo vertical (%)',logo_width:'Ancho logo (%)',remove_silence:'Eliminar silencios',silence_db:'Umbral (dB)',silence_min:'Silencio mínimo (s)',silence_padding:'Margen voz (s)',remove_fillers:'Eliminar muletillas',filler_words:'Lista de muletillas',fps:'FPS',caption_words:'Palabras por grupo',caption_y:'Altura subtítulos (%)',caption_outline:'Contorno',caption_shadow:'Sombra',caption_case:'Mayúsculas de subtítulos'};
+    const choices={aspect:{original:'Original',vertical:'Vertical 9:16',square:'Cuadrado',landscape:'Horizontal'},fit:{contain:'Conservar todo',cover:'Recortar al centro'},caption:{none:'Sin subtítulos',plain:'Clásicos',pop:'Animados pop',karaoke:'Palabra destacada',fade:'Entrada suave',slide:'Entrada desde abajo'},position:{bottom:'Abajo',center:'Centro',top:'Arriba'},title_bg_shape:{square:'Cuadrado',rounded:'Redondeado'},title_bg_fit:{fit:'Acompañar el texto',wide:'Ancho fijo'},caption_case:{upper:'TT · MAYÚSCULAS',lower:'tt · minúsculas',title:'Tt · Iniciales en mayúscula'}};
     const selected={...value};
     for(const key of Object.keys(labels).filter(k=>assetKind!=='caption_styles'||captionKeys.includes(k))){
       const label=document.createElement('label');label.textContent=labels[key];
@@ -194,7 +200,7 @@
   };
   E('saveEditAsset').onclick=async()=>{
     if(!compiled)return;E('saveEditAsset').disabled=true;
-    try{const recipe=await jsonPost('/editing/'+assetKind,{name:E('editAssetName').value,instructions:E('editSkillText').value,settings:JSON.parse(E('editAssetSettings').value),description:E('editAssetDescription').textContent,unsupported:E('editAssetUnsupported').textContent,reference_id:referenceId});if(assetKind==='caption_styles'){library=await api('/editing/library');populateExtras();E('editCaptionStyle').value=recipe.id;fill({...settings(),...recipe.settings});}else await loadLibrary(assetKind,recipe.id);step(2);}
+    try{const current=settings(),recipe=await jsonPost('/editing/'+assetKind,{name:E('editAssetName').value,instructions:E('editSkillText').value,settings:JSON.parse(E('editAssetSettings').value),description:E('editAssetDescription').textContent,unsupported:E('editAssetUnsupported').textContent,reference_id:referenceId});if(assetKind==='caption_styles'){library=await api('/editing/library');populateExtras();E('editCaptionStyle').value=recipe.id;fill({...current,...recipe.settings});}else{await loadLibrary(assetKind,recipe.id);if(assetKind==='templates')fill(current);}step(2);}
     catch(e){E('editAssetStatus').textContent=e.message;}finally{E('saveEditAsset').disabled=false;}
   };
   function populateExtras(){
@@ -218,9 +224,16 @@
         const sw=v.videoWidth*factor,sh=v.videoHeight*factor;
         ctx.drawImage(v,sw<w?(w-sw)/2:-(sw-w)*s.focus_x/100,sh<h?(h-sh)/2:-(sh-h)*s.focus_y/100,sw,sh);
       }
-      if(logoImage){const scale=Math.min(w*s.logo_width/100/logoImage.width,h*.4/logoImage.height),lw=logoImage.width*scale,lh=logoImage.height*scale;ctx.drawImage(logoImage,(w-lw)*s.logo_x/100,(h-lh)*s.logo_y/100,lw,lh);}
+      if(logoImage){const scale=Math.min(w*s.logo_width/100/logoImage.width,h*.9/logoImage.height),lw=logoImage.width*scale,lh=logoImage.height*scale;ctx.drawImage(logoImage,(w-lw)*s.logo_x/100,(h-lh)*s.logo_y/100,lw,lh);}
       function text(t,y,size,color,scale=1){ctx.save();ctx.translate(w/2,y);ctx.scale(scale,scale);ctx.font=`bold ${size*w/720}px "DejaVu Sans",sans-serif`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.lineJoin='round';ctx.lineWidth=s.caption_outline*w/360;ctx.strokeStyle='#101010';ctx.fillStyle=color;ctx.shadowColor='#000';ctx.shadowBlur=s.caption_shadow;if(ctx.lineWidth)ctx.strokeText(t,0,0,w*.84);ctx.fillText(t,0,0,w*.84);ctx.restore();}
-      if(s.title)text(s.title,h*s.title_y/100+s.title_size*w/1440,s.title_size,s.title_color);
+      if(s.title){
+        const px=s.title_size*w/720;ctx.font=`bold ${px}px "DejaVu Sans",sans-serif`;const max=w*.88,lines=[];let line='';
+        for(const word of s.title.split(/\s+/)){if(ctx.measureText(word).width>max){if(line){lines.push(line);line='';}let part='';for(const ch of word){if(part&&ctx.measureText(part+ch).width>max){lines.push(part);part=ch;}else part+=ch;}if(part)line=part;continue;}const next=(line+' '+word).trim();if(line&&ctx.measureText(next).width>max){lines.push(line);line=word;}else line=next;}if(line)lines.push(line);
+        const gap=Math.max(2,px*.14),pad=px*s.title_bg_padding/100,heights=lines.map(t=>px*1.15),boxH=heights.reduce((a,b)=>a+b,0)+gap*(lines.length-1)+pad*2;
+        const boxW=s.title_bg_fit==='wide'?w*.9:Math.min(w*.9,Math.max(...lines.map(t=>ctx.measureText(t).width))+pad*2),x=(w-boxW)/2,y=Math.min(Math.max(0,h-boxH),Math.max(0,h*s.title_y/100));
+        if(s.title_bg_enabled){ctx.save();ctx.globalAlpha=s.title_bg_opacity/100;ctx.fillStyle=s.title_bg_color;const radius=s.title_bg_shape==='rounded'?Math.min(px*.24,boxH/2,boxW/2):0;ctx.beginPath();ctx.moveTo(x+radius,y);ctx.arcTo(x+boxW,y,x+boxW,y+boxH,radius);ctx.arcTo(x+boxW,y+boxH,x,y+boxH,radius);ctx.arcTo(x,y+boxH,x,y,radius);ctx.arcTo(x,y,x+boxW,y,radius);ctx.closePath();ctx.fill();ctx.restore();}
+        lines.forEach((t,i)=>text(t,y+pad+(i+.5)*(px*1.15+gap)-gap/2,s.title_size,s.title_color));
+      }
       if(s.caption!=='none'){
         const t=(Date.now()%1800)/1800,cy=s.caption_y!==84?s.caption_y:({top:16,center:50,bottom:84}[s.position]||84);
         ctx.globalAlpha=s.caption==='fade'?Math.min(1,t*8,(1-t)*8):1;

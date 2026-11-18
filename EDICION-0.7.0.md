@@ -1,4 +1,4 @@
-> Guía de la edición anterior 0.7.x. Para la versión vigente consulta [Editor 0.8.0](EDICION-0.8.0.md).
+> Guía de la edición anterior 0.7.x. Para la versión vigente consulta [Editor 0.9.0](EDICION-0.9.0.md).
 
 # Edición individual · ClipForge 0.7.2
 
