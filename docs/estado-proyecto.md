@@ -1,6 +1,10 @@
-# Estado de ClipForge — 0.10.0
+# Estado de ClipForge — 0.10.1
 
 Base de la actualización: main 0.7.0, commit `3bb12edd7e0dc8a487e6551a7aeb0878a1d0c2ee`. Fecha de revisión: 2026-11-17.
+
+## Entrega 0.10.1
+
+- La calibración solo se dibuja con una referencia cargada y conserva controles accesibles en formularios de skill/plantilla.
 
 ## Entrega 0.10.0
 

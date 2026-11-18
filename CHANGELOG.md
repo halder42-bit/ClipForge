@@ -1,5 +1,9 @@
 # Historial de versiones
 
+## 0.10.1
+
+- Corrige la inicialización de la vista previa cuando el formulario de plantillas no tiene un video cargado y evita depender de propiedades no disponibles en todos los controles dinámicos.
+
 ## 0.10.0
 
 - Añade un asistente de calibración visual para crear plantillas sin IA, con fotograma de referencia y vista previa de salida.
