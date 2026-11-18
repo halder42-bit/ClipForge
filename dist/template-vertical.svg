@@ -1,32 +1,42 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 640" role="img" aria-labelledby="title desc">
-  <title id="title">Plantilla vertical con título y logo</title>
-  <desc id="desc">Vista gráfica de un clip vertical: título arriba, persona centrada y la palabra LOGO en la parte inferior.</desc>
+  <title id="title">Plantilla vertical con video 16:9 centrado</title>
+  <desc id="desc">Un video horizontal 16:9, centrado y a escala 100% del ancho, aparece dentro de un lienzo vertical 9:16. Incluye el título arriba y LOGO abajo.</desc>
   <defs>
     <linearGradient id="card" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#213329"/><stop offset="1" stop-color="#111a15"/></linearGradient>
-    <linearGradient id="scene" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#72895b"/><stop offset=".5" stop-color="#405847"/><stop offset="1" stop-color="#253b31"/></linearGradient>
+    <linearGradient id="scene" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#83976a"/><stop offset=".48" stop-color="#526d56"/><stop offset="1" stop-color="#2b493b"/></linearGradient>
     <linearGradient id="shirt" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#344b3b"/><stop offset="1" stop-color="#192920"/></linearGradient>
     <filter id="shadow" x="-.3" y="-.3" width="1.6" height="1.7"><feDropShadow dx="0" dy="6" stdDeviation="7" flood-color="#09100b" flood-opacity=".35"/></filter>
+    <clipPath id="videoFrame"><rect x="30" y="235.625" width="300" height="168.75" rx="17"/></clipPath>
   </defs>
   <rect x="12" y="12" width="336" height="616" rx="30" fill="url(#card)" stroke="#708653" stroke-width="2"/>
   <text x="34" y="52" fill="#b9c6b4" font-family="Arial,sans-serif" font-size="12" font-weight="700" letter-spacing="2">CLIPFORGE · PLANTILLA 01</text>
-  <rect x="81" y="75" width="198" height="54" rx="15" fill="#f4f4e9" filter="url(#shadow)"/>
-  <text x="180" y="109" fill="#1b281e" font-family="Arial,sans-serif" font-size="22" font-weight="800" letter-spacing="1" text-anchor="middle">TÍTULO</text>
-  <rect x="30" y="150" width="300" height="340" rx="22" fill="url(#scene)" stroke="#c6f56b" stroke-opacity=".5" stroke-width="2"/>
-  <circle cx="70" cy="210" r="42" fill="#b3c384" opacity=".25"/>
-  <circle cx="286" cy="236" r="58" fill="#d7a86e" opacity=".2"/>
-  <path d="M45 309h270M56 337h248" stroke="#d8e2b8" stroke-opacity=".22" stroke-width="5"/>
-  <rect x="48" y="259" width="56" height="51" rx="8" fill="#25372b" opacity=".65"/>
-  <rect x="256" y="284" width="48" height="34" rx="7" fill="#d0b377" opacity=".45"/>
-  <ellipse cx="180" cy="304" rx="63" ry="84" fill="#18251d" opacity=".32"/>
-  <path d="M113 461c5-67 21-104 67-104s62 37 67 104v13H113z" fill="url(#shirt)" stroke="#9eb08a" stroke-width="2"/>
-  <path d="M135 280c3-40 23-61 48-61s45 21 48 61l-12 12h-72z" fill="#263226"/>
-  <ellipse cx="183" cy="306" rx="38" ry="48" fill="#d49c78"/>
-  <path d="M146 293c2-37 19-58 42-58 25 0 40 18 43 55-13-14-28-21-46-21-14 0-26 9-39 24z" fill="#29312a"/>
-  <path d="M165 310h11m18 0h11" stroke="#263029" stroke-width="5" stroke-linecap="round"/>
-  <path d="M174 335c6 5 12 5 18 0" fill="none" stroke="#8f5547" stroke-width="3" stroke-linecap="round"/>
-  <rect x="70" y="431" width="220" height="39" rx="12" fill="#101913" fill-opacity=".84" stroke="#c6f56b" stroke-opacity=".68"/>
-  <text x="180" y="456" fill="#f4f4e9" font-family="Arial,sans-serif" font-size="16" font-weight="800" text-anchor="middle">SUBTÍTULO DINÁMICO</text>
-  <path d="M30 510h300" stroke="#718556" stroke-width="2"/>
-  <text x="180" y="568" fill="#c6f56b" font-family="Arial,sans-serif" font-size="38" font-weight="900" letter-spacing="5" text-anchor="middle">LOGO</text>
-  <text x="180" y="600" fill="#a9b5a4" font-family="Arial,sans-serif" font-size="12" font-weight="700" letter-spacing="2" text-anchor="middle">FORMATO VERTICAL · 9:16</text>
+  <rect x="63" y="82" width="234" height="58" rx="16" fill="#f4f4e9" filter="url(#shadow)"/>
+  <text x="180" y="118" fill="#1b281e" font-family="Arial,sans-serif" font-size="22" font-weight="800" letter-spacing="1" text-anchor="middle">TÍTULO</text>
+
+  <g clip-path="url(#videoFrame)">
+    <rect x="30" y="235.625" width="300" height="168.75" fill="url(#scene)"/>
+    <circle cx="67" cy="266" r="40" fill="#d2dc9d" opacity=".23"/>
+    <circle cx="298" cy="275" r="48" fill="#e0b77d" opacity=".2"/>
+    <path d="M32 328h296M40 344h280" stroke="#dce8c2" stroke-opacity=".22" stroke-width="4"/>
+    <rect x="47" y="260" width="43" height="47" rx="7" fill="#263a2d" opacity=".75"/>
+    <rect x="269" y="257" width="42" height="53" rx="7" fill="#263a2d" opacity=".64"/>
+    <rect x="54" y="267" width="29" height="28" rx="3" fill="#9eb78b" opacity=".38"/>
+    <rect x="276" y="264" width="28" height="31" rx="3" fill="#b7c79a" opacity=".32"/>
+    <path d="M48 319h42m179 0h42" stroke="#1a2a20" stroke-width="6" stroke-linecap="round" opacity=".7"/>
+    <path d="M111 407c4-53 22-78 69-78s65 25 69 78z" fill="url(#shirt)" stroke="#9eb08a" stroke-width="2"/>
+    <path d="M165 328v-13h30v13" fill="#c78f70"/>
+    <ellipse cx="180" cy="293" rx="34" ry="41" fill="#d49c78"/>
+    <path d="M145 288c2-37 17-55 36-55 23 0 39 18 40 54-13-13-24-19-39-19-14 0-25 7-37 20z" fill="#29312a"/>
+    <path d="M143 272c9-22 22-32 39-32 18 0 31 11 38 33-21-7-53-7-77-1z" fill="#1e2a22"/>
+    <path d="M144 272c22-7 51-7 76 1l-2 8c-27-8-49-8-72 0z" fill="#384b38"/>
+    <path d="M165 295h10m20 0h10" stroke="#263029" stroke-width="4" stroke-linecap="round"/>
+    <path d="M174 315c4 4 9 4 13 0" fill="none" stroke="#8f5547" stroke-width="3" stroke-linecap="round"/>
+    <rect x="77" y="369" width="206" height="27" rx="9" fill="#101913" fill-opacity=".9" stroke="#c6f56b" stroke-opacity=".75"/>
+    <text x="180" y="387" fill="#f4f4e9" font-family="Arial,sans-serif" font-size="12" font-weight="800" text-anchor="middle">SUBTÍTULO DINÁMICO</text>
+  </g>
+  <rect x="30" y="235.625" width="300" height="168.75" rx="17" fill="none" stroke="#c6f56b" stroke-opacity=".75" stroke-width="2"/>
+  <text x="180" y="432" fill="#a9b5a4" font-family="Arial,sans-serif" font-size="11" font-weight="700" letter-spacing=".5" text-anchor="middle">VIDEO 16:9 · ESCALA 100%</text>
+  <path d="M30 458h300" stroke="#718556" stroke-width="2"/>
+  <text x="180" y="526" fill="#c6f56b" font-family="Arial,sans-serif" font-size="38" font-weight="900" letter-spacing="5" text-anchor="middle">LOGO</text>
+  <text x="180" y="574" fill="#a9b5a4" font-family="Arial,sans-serif" font-size="12" font-weight="700" letter-spacing="2" text-anchor="middle">LIENZO VERTICAL · 9:16</text>
 </svg>

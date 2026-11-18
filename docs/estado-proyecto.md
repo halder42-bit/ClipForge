@@ -1,6 +1,10 @@
-# Estado de ClipForge — 0.11.1
+# Estado de ClipForge — 0.11.2
 
 Base de la actualización: main 0.7.0, commit `3bb12edd7e0dc8a487e6551a7aeb0878a1d0c2ee`. Fecha de revisión: 2026-11-18.
+
+## Entrega 0.11.2
+
+- La tarjeta muestra un fotograma horizontal 16:9 centrado a escala 100% del ancho dentro del lienzo vertical 9:16, con título superior y LOGO inferior.
 
 ## Entrega 0.11.1
 
