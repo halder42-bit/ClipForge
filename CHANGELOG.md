@@ -1,5 +1,11 @@
 # Historial de versiones
 
+## 0.9.4
+
+- Si falla la interpretación visual, conserva el borrador local y muestra la causa; ya no confunde un fallo de IA con un error al obtener o cargar el video.
+- La IA solo propone ajustes que logra inferir. Los controles no detectados quedan sin marcar y no se guardan; los subtítulos no se agregan por defecto al aplicar una plantilla.
+- El análisis local solo fija formato y cadencia; no inventa encuadre, subtítulos ni posición/tamaño de logo. Una plantilla conserva la geometría del logo solo si se pudo estimar.
+
 ## 0.9.3
 
 - Reduce a 10 segundos el tiempo máximo por proveedor visual al analizar una plantilla. El sistema pasa al siguiente respaldo al vencer el tiempo o al detectar un error compatible con respaldo.
