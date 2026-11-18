@@ -1,6 +1,14 @@
-# Estado de ClipForge — 0.9.1
+# Estado de ClipForge — 0.9.2
 
 Base de la actualización: main 0.7.0, commit `3bb12edd7e0dc8a487e6551a7aeb0878a1d0c2ee`. Fecha de revisión: 2026-11-17.
+
+## Entrega 0.9.2
+
+- La barra de progreso del análisis de referencias queda debajo del botón y reporta tanto la subida como el procesamiento.
+- Se guía al modelo visual para estimar los ajustes visibles compatibles (zoom, subtítulos, fondo del título y ubicación/tamaño del logo) cuando haya evidencia; las estimaciones se revisan antes de guardar.
+- Se explica que `cropdetect` informa las dimensiones y coordenadas del área sin bandas negras, no el porcentaje del zoom original. Las capas aplanadas y el archivo fuente del logo no se recuperan del MP4.
+
+Las propuestas visuales dependen del proveedor con visión configurado y pueden no coincidir exactamente con el proyecto de edición original.
 
 ## Entrega 0.9.1
 

@@ -122,7 +122,7 @@
   function asset(kind){
     assetKind=kind;compiled=kind!=='skills';referenceId=null;step(3);E('editAssetName').value='';E('editSkillText').value='';assetSettings(kind==='templates'?settings():kind==='caption_styles'?Object.fromEntries(captionKeys.map(k=>[k,settings()[k]])):{});
     E('editAssetTitle').textContent=kind==='skills'?'Crear o importar skill':kind==='templates'?'Guardar tu edición como plantilla':'Guardar o importar estilo de subtítulos';
-    show('editSkillFields',kind==='skills');show('editTemplateFields',kind==='templates');show('editCaptionStyleFields',kind==='caption_styles');show('editAssetProgress',false);show('editReferenceVideo',false);
+    show('editSkillFields',kind==='skills');show('editTemplateFields',kind==='templates');show('editCaptionStyleFields',kind==='caption_styles');show('editAssetProgress',false);show('editReferenceProgress',false);show('editReferenceVideo',false);
     for(const id of ['editAssetDescription','editAssetUnsupported','editAssetStatus'])E(id).textContent='';
     for(const id of ['importSkillFile','importTemplateFile','editReference'])E(id).value='';
     E('editTemplateLogoFile').value='';populateTemplateLogos(kind==='templates'?settings().logo_id:'');
@@ -170,7 +170,7 @@
   }
   async function watchAsset(id,mine=++assetEpoch){
     const started=Date.now();
-    while(mine===assetEpoch){if(Date.now()-started>360000)throw Error('La consulta superó 6 minutos. Ya puedes volver al editor; el motor conserva la tarea. Revisa su conexión antes de reintentar.');const state=await api('/editing/tasks/'+id);if(mine!==assetEpoch)return;E('editAssetProgress').value=state.progress||0;if(assetKind==='skills')E('editSkillProgress').value=state.progress||0;E('editAssetStatus').textContent=state.message+' · '+Math.round(state.progress||0)+'%';
+    while(mine===assetEpoch){if(Date.now()-started>360000)throw Error('La consulta superó 6 minutos. Ya puedes volver al editor; el motor conserva la tarea. Revisa su conexión antes de reintentar.');const state=await api('/editing/tasks/'+id);if(mine!==assetEpoch)return;E('editAssetProgress').value=state.progress||0;if(assetKind==='templates')E('editReferenceProgress').value=state.progress||0;if(assetKind==='skills')E('editSkillProgress').value=state.progress||0;E('editAssetStatus').textContent=state.message+' · '+Math.round(state.progress||0)+'%';
       if(state.status==='failed')throw Error((state.message||'No se pudo interpretar la receta.').replace(/^(?:ValueError|TypeError|RuntimeError|Error):\s*/,''));
       if(state.status==='complete'){const result=state.result;if(!E('editAssetName').value&&result.name)E('editAssetName').value=result.name;assetSettings({...result.settings,logo_id:assetKind==='templates'?E('editTemplateLogo').value:''});E('editAssetDescription').textContent=result.description||'';
         E('editAssetUnsupported').textContent=result.unsupported?.length?'No se aplicará: '+result.unsupported.join(' · '):'';referenceId=result.reference_id||null;compiled=true;return;}
@@ -207,10 +207,10 @@
   };
   E('analyzeEditReference').onclick=async()=>{
     const f=E('editReference').files[0];if(!f){E('editAssetStatus').textContent='Selecciona primero un video de ejemplo.';return;}if(f.size>200*1024**2){E('editAssetStatus').textContent='La referencia debe pesar hasta 200 MB.';return;}
-    const mine=++assetEpoch;busy(true);let id=null,uploaded=false;
+    const mine=++assetEpoch;busy(true);show('editReferenceProgress',true);E('editReferenceProgress').value=0;let id=null,uploaded=false;
     try{E('editAssetStatus').textContent='Subiendo referencia…';const task=await jsonPost('/editing/references',{name:E('editAssetName').value||f.name,mode:E('editReferenceMode').value||'local'});id=task.id;if(mine!==assetEpoch){api('/editing/tasks/'+id,{method:'DELETE'}).catch(()=>{});return;}
       await new Promise((resolve,reject)=>{const xhr=new XMLHttpRequest();uploadXHR=xhr;xhr.open('PUT',base+'/editing/references/'+id+'/source');xhr.setRequestHeader('Authorization','Bearer '+token);xhr.timeout=600000;
-        xhr.upload.onprogress=e=>{if(e.lengthComputable){E('editAssetProgress').value=e.loaded/e.total*100;E('editAssetStatus').textContent='Subiendo referencia · '+Math.round(e.loaded/e.total*100)+'%';}};
+        xhr.upload.onprogress=e=>{if(e.lengthComputable){E('editReferenceProgress').value=e.loaded/e.total*100;E('editAssetProgress').value=e.loaded/e.total*100;E('editAssetStatus').textContent='Subiendo referencia · '+Math.round(e.loaded/e.total*100)+'%';}};
         xhr.onload=()=>{let data={};try{data=JSON.parse(xhr.responseText);}catch(e){}if(xhr.status>=200&&xhr.status<300)resolve();else reject(Error(data.error||'No se pudo subir.'));};xhr.onabort=xhr.onerror=xhr.ontimeout=()=>reject(Error('Se interrumpió la subida.'));xhr.send(f);});
       uploaded=true;if(mine!==assetEpoch)return;E('editAssetStatus').textContent='Analizando referencia…';await watchAsset(id,mine);
     }catch(e){if(mine===assetEpoch)E('editAssetStatus').textContent=e.message;if(id&&!uploaded)api('/editing/tasks/'+id,{method:'DELETE'}).catch(()=>{});}finally{if(mine===assetEpoch)busy(false);}
