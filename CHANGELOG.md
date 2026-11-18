@@ -3,7 +3,7 @@
 ## 0.9.2
 
 - Muestra una barra de progreso propia justo debajo de «Analizar video», tanto durante la subida como durante el análisis de la referencia.
-- La IA visual ahora puede proponer aproximaciones revisables de zoom, subtítulos, título y posición/tamaño del logo; solo marca como no aplicables los efectos que no se puedan reproducir con los controles disponibles.
+- La IA visual ahora puede proponer aproximaciones revisables de zoom, subtítulos, título y posición/tamaño del logo; los elementos inciertos se muestran como pendientes de revisión, no como opciones imposibles de aplicar.
 - Aclara que el recorte detectado localmente describe la zona sin bandas negras y no el zoom original; un MP4 aplanado no conserva capas ni el PNG del logo.
 
 ## 0.9.1

@@ -173,7 +173,7 @@
     while(mine===assetEpoch){if(Date.now()-started>360000)throw Error('La consulta superó 6 minutos. Ya puedes volver al editor; el motor conserva la tarea. Revisa su conexión antes de reintentar.');const state=await api('/editing/tasks/'+id);if(mine!==assetEpoch)return;E('editAssetProgress').value=state.progress||0;if(assetKind==='templates')E('editReferenceProgress').value=state.progress||0;if(assetKind==='skills')E('editSkillProgress').value=state.progress||0;E('editAssetStatus').textContent=state.message+' · '+Math.round(state.progress||0)+'%';
       if(state.status==='failed')throw Error((state.message||'No se pudo interpretar la receta.').replace(/^(?:ValueError|TypeError|RuntimeError|Error):\s*/,''));
       if(state.status==='complete'){const result=state.result;if(!E('editAssetName').value&&result.name)E('editAssetName').value=result.name;assetSettings({...result.settings,logo_id:assetKind==='templates'?E('editTemplateLogo').value:''});E('editAssetDescription').textContent=result.description||'';
-        E('editAssetUnsupported').textContent=result.unsupported?.length?'No se aplicará: '+result.unsupported.join(' · '):'';referenceId=result.reference_id||null;compiled=true;return;}
+        E('editAssetUnsupported').textContent=result.unsupported?.length?'Elementos que requieren revisión: '+result.unsupported.join(' · '):'';referenceId=result.reference_id||null;compiled=true;return;}
       await new Promise(resolve=>setTimeout(resolve,1500));
     }
   }
