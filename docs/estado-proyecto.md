@@ -1,6 +1,12 @@
-# Estado de ClipForge — 0.11.2
+# Estado de ClipForge — 0.12.0
 
 Base de la actualización: main 0.7.0, commit `3bb12edd7e0dc8a487e6551a7aeb0878a1d0c2ee`. Fecha de revisión: 2026-11-18.
+
+## Entrega 0.12.0
+
+- La plantilla integrada se llama **Clips Fuego Sencillos** y representa el título cerca del fotograma.
+- El render conserva completo el encuadre en lienzo 9:16; las fuentes horizontales se muestran con bandas negras.
+- La edición elimina pausas detectadas localmente, transcribe con Whisper y usa subtítulos blancos en MAYÚSCULAS de hasta dos palabras, anclados a la parte baja del video.
 
 ## Entrega 0.11.2
 

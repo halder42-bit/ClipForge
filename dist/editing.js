@@ -28,18 +28,18 @@
     show('skillModeFields',false);show('templateModeFields',false);show('editStyleFields',false);
     E('editSkillInfo').textContent=skill?'Los ajustes de la skill ya están cargados. Puedes afinarlos en los controles antes de exportar.':'';
     E('editTemplateInfo').textContent=template?'Esta plantilla aplica sus ajustes guardados como un estilo completo.':'';
-    E('editModeInfo').textContent=chosen?'Se aplicará «'+chosen.name+'». La ilustración es una referencia visual: «TÍTULO» y «LOGO» no se añaden al video.':'Elige la tarjeta para usar la plantilla vertical. La ilustración es una referencia visual; «TÍTULO» y «LOGO» no se añaden al video.';
+    E('editModeInfo').textContent=chosen?'Se aplicará «'+chosen.name+'»: video completo centrado en 9:16, silencios recortados y subtítulos blancos en MAYÚSCULAS de hasta 2 palabras dentro del video. «TÍTULO» y «LOGO» solo aparecen en la ilustración.':'Elige la plantilla para aplicar su edición automática. «TÍTULO» y «LOGO» solo aparecen en la ilustración.';
     E('clipEditRender').disabled=!chosen;renderTemplateCards();
     updateDeleteButtons();
   }
   function renderTemplateCards(){
     const root=E('templateCards');if(!root)return;root.replaceChildren();
     const item=library?.templates?.find(x=>x.id==='vertical')||library?.templates?.[0];
-    if(!item){root.textContent='No hay una plantilla vertical disponible todavía.';E('clipEditRender').disabled=true;return;}
+    if(!item){root.textContent='No hay una plantilla disponible todavía.';E('clipEditRender').disabled=true;return;}
     const isSelected=selectedTemplateId===item.id,card=document.createElement('button');card.type='button';card.className='template-card'+(isSelected?' selected':'');card.setAttribute('role','radio');card.setAttribute('aria-checked',String(isSelected));card.setAttribute('aria-label','Seleccionar plantilla '+item.name);
-    const art=document.createElement('img');art.className='template-card-art';art.src='/template-vertical.svg?v=0.11.2';art.alt='Lienzo vertical 9:16 con video horizontal 16:9 centrado al 100% de ancho, título arriba y LOGO abajo';
-    const info=document.createElement('span');info.className='template-card-info';const name=document.createElement('strong');name.textContent=item.id==='vertical'?'Vertical · subtítulos dinámicos':item.name;
-    const details=document.createElement('span');details.className='template-card-tags';details.textContent='9:16  ·  Recorte centrado  ·  Subtítulos palabra por palabra';
+    const art=document.createElement('img');art.className='template-card-art';art.src='/template-vertical.svg?v=0.12.0';art.alt='Plantilla 9:16 con video completo centrado, título cerca del fotograma y subtítulos blancos en la imagen';
+    const info=document.createElement('span');info.className='template-card-info';const name=document.createElement('strong');name.textContent=item.name;
+    const details=document.createElement('span');details.className='template-card-tags';details.textContent='9:16 · Video completo centrado · Silencios eliminados · Subtítulos blancos en MAYÚSCULAS (máx. 2 palabras)';
     const selected=document.createElement('span');selected.className='template-card-selected';selected.textContent=isSelected?'✓ Seleccionada':'Elegir plantilla';info.append(name,details,selected);card.append(art,info);
     card.onclick=()=>{selectedTemplateId=item.id;E('editTemplate').value=item.id;useRecipe();};root.append(card);
   }

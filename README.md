@@ -1,4 +1,4 @@
-# ClipForge 0.11.2
+# ClipForge 0.12.0
 
 Estudio privado de un solo usuario para convertir streams en clips y editar cada resultado. Interfaz HTML/CSS/JavaScript y motor Python con FFmpeg, Faster Whisper y yt-dlp. No incluye cuentas multiusuario ni base de datos SQL: guarda videos y JSON en volúmenes Docker.
 
@@ -27,9 +27,9 @@ La selección analiza **lo dicho**, no gestos, risas no transcritas, acciones vi
 
 ## Editar los resultados
 
-El editor individual tiene dos pasos: selecciona el tramo del clip y elige una tarjeta de plantilla automática. La plantilla actual aplica formato vertical 9:16, recorte centrado y subtítulos dinámicos palabra por palabra. El original se conserva y la edición crea una versión nueva.
+El editor individual tiene dos pasos: selecciona el tramo y elige la plantilla **Clips Fuego Sencillos**. Aplica lienzo 9:16 a 1080×1920/60 fps, conserva el encuadre completo centrado, recorta los silencios detectados y crea subtítulos blancos en MAYÚSCULAS de hasta dos palabras, en la parte baja de la imagen. Si el original es horizontal, queda completo dentro del lienzo vertical con bandas negras; los subtítulos se mantienen dentro del video. El original se conserva y la edición crea una versión nueva.
 
-La tarjeta muestra una ilustración con las etiquetas «TÍTULO» y «LOGO» para representar la composición. Esas etiquetas son parte del dibujo: no se escriben como texto ni se superponen al MP4. En esta versión no hay selección de skills ni controles manuales por clip. [Guía de edición automática 0.11.0](EDICION-0.11.0.md). Las guías de versiones anteriores describen flujos históricos.
+La tarjeta muestra una composición ilustrativa: «TÍTULO» y «LOGO» no se añaden al MP4. En este flujo no hay selección de skills ni controles manuales por clip. Consulta la [guía de Clips Fuego Sencillos 0.12.0](EDICION-0.12.0.md); las guías de versiones anteriores describen flujos históricos.
 
 ## Proveedores y consumo
 

@@ -1,5 +1,11 @@
 # Historial de versiones
 
+## 0.12.0
+
+- Renombra la plantilla integrada como **Clips Fuego Sencillos** y baja la burbuja de título de la ilustración hasta el fotograma.
+- Cambia el encuadre a 9:16 con el video completo y centrado, sin recortar los bordes.
+- Activa la detección local de silencios y genera subtítulos clásicos blancos, en MAYÚSCULAS, en grupos de hasta dos palabras y dentro de la imagen.
+
 ## 0.11.2
 
 - Rediseña la ilustración de la tarjeta: el video ahora ocupa un fotograma 16:9 centrado a escala 100% del ancho dentro del lienzo vertical 9:16; el título queda arriba y LOGO abajo.
