@@ -1,6 +1,12 @@
-# Estado de ClipForge — 0.9.2
+# Estado de ClipForge — 0.9.3
 
 Base de la actualización: main 0.7.0, commit `3bb12edd7e0dc8a487e6551a7aeb0878a1d0c2ee`. Fecha de revisión: 2026-11-17.
+
+## Entrega 0.9.3
+
+- El análisis visual de plantillas espera hasta 10 segundos por proveedor y limita a 60 segundos el trabajo aislado de interpretación para pasar pronto a respaldos.
+- No cambia el reintento ni los límites del análisis normal de streams.
+- El tiempo de preparación de fotogramas ocurre antes del proceso de interpretación y queda fuera de ese límite de 60 segundos.
 
 ## Entrega 0.9.2
 
