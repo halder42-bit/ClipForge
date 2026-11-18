@@ -1,4 +1,4 @@
-# ClipForge 0.12.0
+# ClipForge 0.12.1
 
 Estudio privado de un solo usuario para convertir streams en clips y editar cada resultado. Interfaz HTML/CSS/JavaScript y motor Python con FFmpeg, Faster Whisper y yt-dlp. No incluye cuentas multiusuario ni base de datos SQL: guarda videos y JSON en volúmenes Docker.
 
@@ -27,9 +27,9 @@ La selección analiza **lo dicho**, no gestos, risas no transcritas, acciones vi
 
 ## Editar los resultados
 
-El editor individual tiene dos pasos: selecciona el tramo y elige la plantilla **Clips Fuego Sencillos**. Aplica lienzo 9:16 a 1080×1920/60 fps, conserva el encuadre completo centrado, recorta los silencios detectados y crea subtítulos blancos en MAYÚSCULAS de hasta dos palabras, en la parte baja de la imagen. Si el original es horizontal, queda completo dentro del lienzo vertical con bandas negras; los subtítulos se mantienen dentro del video. El original se conserva y la edición crea una versión nueva.
+El editor individual tiene dos pasos: selecciona el tramo y elige la plantilla **Clips Fuego Sencillos**. Aplica lienzo 9:16 a 1080×1920/60 fps, conserva el encuadre completo centrado y usa VAD local de Whisper para recortar pausas sin voz de al menos 0,35 s, dejando 0,08 s junto a cada borde del habla. Añade subtítulos blancos en MAYÚSCULAS de hasta dos palabras, dentro del video y cerca del borde inferior. Si el original es horizontal, queda completo dentro del lienzo vertical con bandas negras. El original se conserva y la edición crea una versión nueva.
 
-La tarjeta muestra una composición ilustrativa: «TÍTULO» y «LOGO» no se añaden al MP4. En este flujo no hay selección de skills ni controles manuales por clip. Consulta la [guía de Clips Fuego Sencillos 0.12.0](EDICION-0.12.0.md); las guías de versiones anteriores describen flujos históricos.
+La tarjeta muestra una composición ilustrativa: «TÍTULO» y «LOGO» no se añaden al MP4. En este flujo no hay selección de skills ni controles manuales por clip. Consulta la [guía de Clips Fuego Sencillos 0.12.1](EDICION-0.12.1.md); las guías de versiones anteriores describen flujos históricos.
 
 ## Proveedores y consumo
 
