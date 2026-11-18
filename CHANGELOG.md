@@ -1,5 +1,10 @@
 # Historial de versiones
 
+## 0.11.2
+
+- Rediseña la ilustración de la tarjeta: el video ahora ocupa un fotograma 16:9 centrado a escala 100% del ancho dentro del lienzo vertical 9:16; el título queda arriba y LOGO abajo.
+- Actualiza la caché de la ilustración y sincroniza la versión del motor y la interfaz.
+
 ## 0.11.1
 
 - Corrige la ilustración de la tarjeta de plantilla: el servidor ahora entrega el SVG como recurso público con el tipo MIME correcto.
