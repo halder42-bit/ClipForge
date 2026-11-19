@@ -1,6 +1,10 @@
-# Estado de ClipForge — 0.12.3
+# Estado de ClipForge — 0.13.0
 
-Base de la actualización: main 0.7.0, commit `3bb12edd7e0dc8a487e6551a7aeb0878a1d0c2ee`. Fecha de revisión: 2026-11-18.
+Base de la actualización: main 0.12.3, commit `d3153bbcbd20ceba42b02a00eac59702b39a1d30`. Fecha de revisión: 2026-11-18.
+
+## Entrega 0.13.0
+
+La edición individual abre una línea de tiempo con vista previa. Se pueden dividir o quitar segmentos del video, añadir capas de texto e imágenes PNG/JPG/WebP, arrastrarlas, cambiar posición/tamaño/duración y deshacer o rehacer. El borrador se guarda en el navegador. FFmpeg compone las capas con el video y conserva la sincronía a través de los cortes y la eliminación local de silencios. El audio original continúa vinculado al video. **Clips Fuego Sencillos** sigue disponible como estilo base; aún no hay pistas de música separadas, transiciones ni fotogramas clave.
 
 ## Entrega 0.12.3
 

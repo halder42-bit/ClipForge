@@ -1,5 +1,12 @@
 # Historial de versiones
 
+## 0.13.0
+
+- Abre los clips en un editor manual con vista previa y pistas de video, texto e imagen.
+- Permite dividir/eliminar segmentos, añadir capas de texto e imágenes PNG/JPG/WebP, moverlas con el mouse, ajustar duración y usar deshacer/rehacer. El borrador queda guardado en el navegador.
+- Extiende el renderizado para componer las capas y conservar su sincronización al retirar segmentos o silencios; el audio original se mantiene junto al video.
+- Conserva **Clips Fuego Sencillos** como estilo base opcional. Esta primera versión todavía no incluye música en pistas separadas, transiciones ni fotogramas clave.
+
 ## 0.12.3
 
 - Incorpora el logo PNG KICK FuegoB23 a la plantilla **Clips Fuego Sencillos**.
