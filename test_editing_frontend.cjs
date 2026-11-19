@@ -19,6 +19,7 @@ vm.createContext(context);vm.runInContext(fs.readFileSync('dist/editing.js','utf
 (async()=>{
  const j={id:'a'.repeat(32),clips:[]},c={file:'clip-001.mp4',title:'Historia',start:100,end:160};j.clips=[c];
  await context.window.ClipEditor.open(j,c);
+ assert.equal(E('manualTimeline').classList.contains('hidden'),false);
  assert.equal(E('clipEditNext').disabled,true);
  E('clipEditVideo').duration=60;E('clipEditVideo').onloadedmetadata();assert.equal(E('clipEditNext').disabled,false);
  // Drag the START marker independently, then the END marker.
@@ -38,6 +39,10 @@ vm.createContext(context);vm.runInContext(fs.readFileSync('dist/editing.js','utf
  const templateCard=E('templateCards').children[0];assert.ok(templateCard);templateCard.onclick();assert.equal(E('editTemplate').value,'vertical');assert.match(E('editModeInfo').textContent,/MAYÚSCULAS/);
  await E('clipEditRender').onclick();const post=requests.find(x=>x.path==='/editing/renders');const payload=JSON.parse(post.options.body);assert.equal(payload.start,0);assert.equal(payload.end,60);assert.equal(payload.edit_mode,'template');assert.equal(payload.template_id,'vertical');assert.equal(payload.skill_id,undefined);
  assert.match(E('clipEditDownload').href,/download=1/);assert.equal(E('clipEditOutput').classList.contains('hidden'),false);
+ // The default manual editor starts with the original style and exports its real timeline payload.
+ E('clipEditAgain').onclick();E('timelineVideo').duration=60;E('timelineVideo').currentTime=0;E('timelineVideo').onloadedmetadata();assert.equal(E('timelineExport').disabled,false);
+ E('timelineAddText').onclick();E('timelineText').value='Texto en línea';E('timelineText').onfocus();E('timelineText').oninput();E('timelineText').onchange();
+ await E('timelineExport').onclick();const manual=JSON.parse(requests.filter(x=>x.path==='/editing/renders').at(-1).options.body);assert.equal(manual.edit_mode,'manual');assert.equal(manual.template_id,null);assert.deepEqual(manual.overrides,{caption:'none'});assert.deepEqual(manual.timeline.segments,[{start:0,end:60}]);assert.equal(manual.timeline.layers.length,1);assert.equal(manual.timeline.layers[0].text,'Texto en línea');
  // Leaving an in-flight recipe request must not overwrite a newly opened form.
  const originalApi=context.api;let finishCompile;
  context.api=(path,options)=>path==='/editing/compile-skill'?new Promise(resolve=>{finishCompile=resolve;}):originalApi(path,options);

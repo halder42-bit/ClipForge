@@ -16,14 +16,14 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),asse
   });
   await page.route('**/editing/tasks/browser-test',route=>route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({id:'browser-test',status:'complete',progress:100,message:'Prueba lista',url:'/editing/files/browser-test/output.mp4?signature=x'})}));
   await page.goto('http://127.0.0.1:8069');await page.evaluate(async()=>{base=location.origin;token='browser-test-token-at-least-24-characters';health=await api('/health');connected=true;await window.ClipEditor.open({id:'a'.repeat(32)},{file:'clip-001.mp4',title:'Demo'});});
-  await page.waitForFunction(()=>!document.getElementById('clipEditNext').disabled);await page.locator('#clipEditNext').click();
-  const card=page.locator('#templateCards [role="radio"]');await card.waitFor({state:'visible'});assert.equal(await card.count(),1);assert.match(await card.innerText(),/Clips Fuego Sencillos/);assert.match(await card.innerText(),/Silencios eliminados/);await card.click();
-  assert.equal(await card.getAttribute('aria-checked'),'true');assert.match(await page.locator('#editModeInfo').textContent(),/MAYÚSCULAS/);
+  await page.waitForFunction(()=>!document.getElementById('timelineExport').disabled);assert.equal(await page.locator('#manualTimeline').isVisible(),true);
+  assert.equal(await page.locator('#timelineTracks .timeline-track').count(),2);await page.locator('#timelineAddText').click();await page.locator('#timelineText').fill('CapCut');await page.locator('#timelineBase').selectOption('vertical');
   fs.mkdirSync('test-artifacts',{recursive:true});await page.screenshot({path:'test-artifacts/editor-desktop.png'});
   await page.setViewportSize({width:390,height:844});await page.locator('#clipEditDialog').evaluate(e=>e.scrollTop=0);await page.screenshot({path:'test-artifacts/editor-mobile.png'});
   assert.equal(await page.locator('#clipEditDialog').evaluate(e=>e.scrollWidth<=e.clientWidth+1),true,'Mobile editor must not overflow horizontally');
-  await page.locator('#clipEditRender').click();await page.locator('#clipEditOutput').waitFor({state:'visible'});
-  assert.deepEqual(renderPayload,{job_id:'a'.repeat(32),clip:'clip-001.mp4',start:0,end:3,edit_mode:'template',template_id:'vertical',overrides:{},subtitles:''});
-  assert.deepEqual(errors,[]);console.log('Browser checks passed: template card, automatic render request and mobile layout.');
+  await page.locator('#timelineExport').click();await page.locator('#clipEditOutput').waitFor({state:'visible'});
+  assert.equal(renderPayload.job_id,'a'.repeat(32));assert.equal(renderPayload.clip,'clip-001.mp4');assert.equal(renderPayload.start,0);assert.equal(renderPayload.end,3);assert.equal(renderPayload.edit_mode,'manual');assert.equal(renderPayload.template_id,'vertical');assert.deepEqual(renderPayload.overrides,{});assert.equal(renderPayload.subtitles,'');
+  assert.deepEqual(renderPayload.timeline.segments,[{start:0,end:3}]);assert.equal(renderPayload.timeline.layers.length,1);assert.equal(renderPayload.timeline.layers[0].type,'text');assert.equal(renderPayload.timeline.layers[0].text,'CapCut');
+  assert.deepEqual(errors,[]);console.log('Browser checks passed: manual timeline, text layer, template base, export and mobile layout.');
  }finally{await browser?.close();server.kill();fs.rmSync(root,{recursive:true,force:true});}
 })().catch(e=>{console.error(e);process.exitCode=1});

@@ -710,7 +710,7 @@ class Editor:
                 template=self.item('templates',data.get('template_id')) if mode in ('template','manual') and data.get('template_id') else None
                 if mode=='skill' and not skill:raise ValueError('Selecciona una skill guardada.')
                 if mode=='template' and not template:raise ValueError('Selecciona una plantilla guardada.')
-                if data.get('template_id') and not template:raise ValueError('La plantilla base ya no está disponible.')
+                if mode in ('template','manual') and data.get('template_id') and not template:raise ValueError('La plantilla base ya no está disponible.')
                 recipe=template['settings'] if template else skill['settings'] if skill else {}
                 overrides={} if mode=='template' else style(data.get('overrides',{}),True)
                 settings=style({**({'caption':'none'} if mode=='template' else {}),**recipe,**overrides})
