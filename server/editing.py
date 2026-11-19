@@ -430,7 +430,7 @@ class Editor:
         self.command(folder,['ffmpeg','-nostdin','-v','error','-y','-i',str(source),'-ss',str(a),'-t',str(length),'-map','0:v:0','-map','0:a:0?',
             '-vf','scale=trunc(iw/2)*2:trunc(ih/2)*2','-af','aresample=async=1:first_pts=0','-c:v','libx264','-threads','2','-preset','veryfast','-crf','18','-pix_fmt','yuv420p','-c:a','aac',str(cut)])
         timeline=config.get('timeline') or {}
-        segments=[(max(0,x-a),min(b-a,y-a)) for x,y in timeline.get('segments',[(a,b)])]
+        segments=[(max(0,float(row['start'])-a),min(b-a,float(row['end'])-a)) for row in timeline.get('segments',[{'start':a,'end':b}])]
         timeline_layers=[{**layer,'start':layer['start']-a,'end':layer['end']-a} for layer in timeline.get('layers',[])]
         if not segments:raise ValueError('La línea de tiempo no contiene ningún tramo de video.')
         if len(segments)!=1 or segments[0]!=(0.0,length):
