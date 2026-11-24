@@ -122,3 +122,17 @@
 #timelineCanvas{touch-action:none;cursor:grab}#timelineCanvas:active{cursor:grabbing}.timeline-block{touch-action:none}
 #timelineTracks>.timeline-track:nth-child(2) .timeline-block{background:#286d5d;border-color:#70cca8}
 .timeline-saved-image{grid-column:1/-1;font-size:11px}.timeline-saved-image select{width:100%;box-sizing:border-box;margin-top:5px}
+.silence-panel{margin:20px 0;padding:20px;border:1px solid var(--border,#40513d);border-radius:16px;background:#17241b}
+.silence-heading{display:flex;justify-content:space-between;gap:14px;align-items:start}
+.silence-heading h4{margin:0 0 6px;font-size:18px}.silence-local{white-space:nowrap;font-size:11px;color:#ccf991;border:1px solid #4b623c;border-radius:20px;padding:5px 9px}
+.silence-controls{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:16px 0}
+.silence-controls label{display:flex;flex-direction:column;gap:7px;font-size:13px}.silence-controls input{width:100%;min-width:0}
+.silence-controls small{font-size:11px;color:#acb6a5}.silence-panel progress{display:block;width:100%;margin:12px 0 0;accent-color:#c9f96a}
+.silence-panel progress.hidden{display:none}.silence-error{color:#ffb3a4;white-space:pre-wrap;overflow-wrap:anywhere}
+.silence-summary{font-size:16px;font-weight:700;padding:12px 0;color:#d5f6a5}
+.silence-panel details{margin-top:14px}.silence-panel summary{cursor:pointer;padding:8px 0}
+.silence-comparison{display:grid;grid-template-columns:1fr 1fr;gap:14px}.silence-comparison figure{margin:0;min-width:0}
+.silence-comparison figcaption{margin:8px 0;font-size:13px}.silence-comparison video{width:100%;max-height:320px;background:#050706;border-radius:10px}
+.silence-removed-list{display:flex;flex-wrap:wrap;gap:7px;max-height:180px;overflow:auto;margin:10px 0}
+.silence-removed-list button{font-size:12px}.timeline-track-lane .timeline-removed{position:absolute;height:26px;top:3px;background:#432d26;border:1px dashed #b28565;color:#ffe6c7;overflow:hidden;white-space:nowrap;min-width:6px;padding:0;font-size:10px;border-radius:4px}
+@media(max-width:640px){.silence-panel{padding:14px}.silence-controls{grid-template-columns:1fr}.silence-heading{flex-direction:column;gap:4px}.silence-comparison{grid-template-columns:1fr}}

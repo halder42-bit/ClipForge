@@ -140,7 +140,7 @@ def keep_intervals(length, removals):
         pos=max(pos,b)
     if length-pos>=.04:keeps.append((pos,length))
     if not keeps or sum(b-a for a,b in keeps)<.25:raise ValueError('La limpieza quitaría todo el clip. Reduce la sensibilidad o desactívala.')
-    if len(keeps)>120:raise ValueError('Hay más de 120 cortes. Usa un tramo más corto o aumenta la duración mínima del silencio.')
+    if len(keeps)>500:raise ValueError('Hay más de 500 cortes. Usa un tramo más corto o aumenta la duración mínima del silencio.')
     return keeps
 
 def speech_gap_removals(length, speech, min_silence, padding):

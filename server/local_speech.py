@@ -33,6 +33,10 @@ def detect_voice_intervals(path, min_silence):
     samples = decode_audio(str(path), sampling_rate=rate)
     # A single Whisper subtitle can span several of these intervals. The editor
     # cuts using the original sample positions and applies its voice margin once.
-    options = VadOptions(min_silence_duration_ms=round(1000 * min_silence), speech_pad_ms=0)
+    # Detect short boundaries first. The editor applies the user's minimum pause
+    # to the raw gaps, rather than letting VAD join them before volume/word checks.
+    options = VadOptions(min_speech_duration_ms=100,
+                         min_silence_duration_ms=min(100, round(1000 * min_silence)),
+                         speech_pad_ms=0)
     chunks = get_speech_timestamps(samples, options)
     return [{'start': chunk['start'] / rate, 'end': chunk['end'] / rate} for chunk in chunks]

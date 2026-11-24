@@ -108,7 +108,7 @@ Dialogue: {\\t(0,100,\\fscx100)}secret
                 e.render(folder,dict(start=0,end=3,settings=editing.style(dict(caption='none',remove_fillers=True,filler_words='eh'))))
             state=json.loads((folder/'state.json').read_text());self.assertAlmostEqual(state['duration'],2.47,delta=.15)
 
-    def test_template_cuts_an_internal_pause_over_room_tone_before_captioning(self):
+    def test_template_cuts_an_internal_pause_over_room_tone_and_remaps_captions(self):
         import numpy as np
 
         rate = 16000
@@ -153,7 +153,7 @@ Dialogue: {\\t(0,100,\\fscx100)}secret
             for point in (.2, (first_end+second_onset)/2, duration-.2):
                 self.assertFalse(any(a <= point <= b for a,b in keeps), 'Unvoiced head, middle and tail must be cut')
             self.assertEqual(len(transcribed), 1)
-            self.assertAlmostEqual(transcribed[0], state['duration'], delta=.10)
+            self.assertAlmostEqual(transcribed[0], duration, delta=.10)
             self.assertIn('HOLA MUNDO', (folder/'captions.ass').read_text())
             output = folder/'output.mp4'
             self.assertLess(editing.probe(output)[0], duration-1.7)

@@ -7,6 +7,7 @@ from storage import orphan_report, clean_orphans
 from imports import run_bounded, ImportFailure
 from editing_tools import EXTRA_DEFAULTS, CAPTION_KEYS, extra_value, local_recipe, caption_recipe, geometry, content_bounds, keep_intervals, speech_gap_removals, filler_intervals, remap_cues
 from local_speech import detect_voice_intervals, load_whisper_model
+from silence import SILENCE_KEYS, CROSSFADE_SECONDS, validate_segments, combine_pauses, make_plan, subtract, cut_graph
 
 DEFAULT_STYLE={'aspect':'original','fit':'contain','caption':'pop','font_size':42,'color':'#ffffff','highlight':'#ffdc43','position':'bottom','normalize':False,**EXTRA_DEFAULTS}
 SKILLS=[{'id':'clean','name':'Edición limpia','instructions':'Conserva el tramo seleccionado y la voz original. Usa la plantilla elegida.','builtin':True,'compiled':True,'settings':{}},
@@ -295,10 +296,108 @@ class Editor:
             except Exception as e:
                 self.save(folder,status='failed',message=pipeline.safe_detail(e)[:1000],progress=0)
             finally:
-                for name in ('source.mp4','cut.mp4','clean.mp4','output.part.mp4'):(folder/name).unlink(missing_ok=True)
+                for name in ('source.mp4','cut.mp4','clean.mp4','timeline-cut.mp4','analysis.wav','output.part.mp4'):(folder/name).unlink(missing_ok=True)
         self.pool.submit(work)
     def command(self,folder,args,timeout=3600,on_line=None):
-        return run_bounded(args,folder,threading.Event(),timeout,4*1024**3,on_line)
+        try:
+            return run_bounded(args,folder,threading.Event(),timeout,4*1024**3,on_line)
+        except ImportFailure as exc:
+            error_file=folder/'command.err'
+            detail=error_file.read_text(encoding='utf8',errors='replace')[-1600:] if error_file.exists() else ''
+            raise RuntimeError('Falló '+Path(args[0]).name+': '+(detail.strip() or str(exc))) from exc
+
+    def cut_segments(self,folder,source,segments,target,audio=True,preview=False,on_line=None):
+        graph=folder/(target.stem+'.filter')
+        graph.write_text(cut_graph(segments,audio,preview),encoding='utf8')
+        args=['ffmpeg','-nostdin','-v','error','-y','-i',str(source),'-filter_complex_threads','1',
+              '-filter_complex_script',str(graph),'-map','[v]']
+        if audio:args+=['-map','[a]']
+        args+=['-c:v','libx264','-threads','2','-preset','veryfast','-crf','23' if preview else '18',
+               '-pix_fmt','yuv420p','-c:a','aac','-b:a','192k','-t',str(sum(b-a for a,b in segments)),
+               '-movflags','+faststart','-progress','pipe:1','-nostats',str(target)]
+        self.command(folder,args,on_line=on_line)
+
+    def checked_analysis(self,ident,jid,clip,start,end,source_stamp):
+        if not isinstance(ident,str) or not re.fullmatch('[a-f0-9]{32}',ident):
+            raise ValueError('Análisis de silencios inválido. Vuelve a analizar el clip.')
+        folder=self.home/'tasks'/ident
+        if not (folder/'state.json').is_file():
+            raise ValueError('El análisis ya no está disponible. Vuelve a analizar los silencios.')
+        state=json.loads((folder/'state.json').read_text())
+        config=state.get('config',{})
+        if (state.get('kind')!='silence' or state.get('status')!='complete'
+                or state.get('job_id')!=jid or state.get('clip')!=clip
+                or config.get('start')!=start or config.get('end')!=end
+                or config.get('source_stamp')!=source_stamp):
+            raise ValueError('El análisis no corresponde a este clip o recorte. Analiza de nuevo los silencios.')
+        return state
+
+    def analyze_silences(self,folder,config):
+        update=lambda **k:self.save(folder,**k)
+        source=folder/'source.mp4'
+        duration,_,audio=probe(source)
+        a,b=config['start'],config['end']
+        if b>duration+.05 or not audio:
+            raise ValueError('El tramo no es válido o el clip no tiene una pista de audio.')
+        length=b-a;settings=config['settings']
+        base_segments=[tuple(row) for row in config['base_segments']]
+        if config.get('preview_segments') is not None:
+            previous=self.home/'tasks'/config['reuse_id']/'speech.json'
+            speech_data=json.loads(previous.read_text())
+            keeps=[tuple(row) for row in config['preview_segments']]
+            method='Cortes revisados manualmente · análisis local conservado'
+        else:
+            update(progress=5,message='Preparando audio local para detectar pausas…')
+            audio_path=folder/'analysis.wav'
+            self.command(folder,['ffmpeg','-nostdin','-v','error','-y','-i',str(source),'-ss',str(a),
+                '-t',str(length),'-vn','-ac','1','-ar','16000',str(audio_path)],180)
+            # Cache local words and VAD for this exact source/range/model. Changing
+            # dB, minimum pause or padding does not require another transcription.
+            speech_data=None
+            for state_path in sorted((self.home/'tasks').glob('*/state.json'),reverse=True):
+                cached=json.loads(state_path.read_text());previous=cached.get('config',{})
+                if (cached.get('kind')=='silence' and cached.get('status')=='complete'
+                        and all(cached.get(key)==config[key] for key in ('job_id','clip'))
+                        and all(previous.get(key)==config.get(key) for key in ('start','end','source_stamp','language','speech_model'))
+                        and (state_path.parent/'speech.json').is_file()):
+                    speech_data=json.loads((state_path.parent/'speech.json').read_text());break
+            if speech_data is None:
+                update(progress=12,message='Detectando actividad de voz con VAD local…')
+                speech=detect_voice_intervals(audio_path,.1)
+                if not speech:
+                    raise ValueError('El detector local no encontró voz. Comprueba el audio y el tramo seleccionado; no se aplicaron cortes.')
+                cues=self.transcribe(folder,audio_path,length,config.get('language'),update,(22,55))
+                if not any(c.get('words') for c in cues):
+                    raise ValueError('La transcripción local no devolvió tiempos por palabra. No se aplicaron cortes.')
+                speech_data={'speech':speech,'cues':cues}
+            else:
+                update(progress=55,message='Voz y palabras recuperadas del análisis local anterior…')
+            update(progress=58,message=f"Midiendo pausas por debajo de {settings['silence_db']:g} dB y protegiendo las palabras…")
+            volume=self.volume_pauses(folder,audio_path,length,settings)
+            vad=speech_gap_removals(length,speech_data['speech'],settings['silence_min'],settings['silence_padding'])
+            pauses=combine_pauses(vad,volume,speech_data['cues'],settings['silence_padding'],length)
+            keeps=make_plan(base_segments,pauses,a)
+            method='VAD local + volumen + tiempos por palabra'
+        (folder/'speech.json').write_text(json.dumps(speech_data,ensure_ascii=False),encoding='utf8')
+        original=sum(y-x for x,y in base_segments);final=sum(y-x for x,y in keeps)
+        removed=subtract(base_segments,keeps)
+        update(progress=65,message=f'Creando comparación · {len(keeps)} segmentos · {original-final:.2f} s eliminados…')
+        def progress(line):
+            if line.startswith('out_time_us='):
+                try:update(progress=min(98,65+round(float(line.split('=')[1])/1e6/final*33)))
+                except ValueError:pass
+        self.cut_segments(folder,source,keeps,folder/'output.part.mp4',preview=True,on_line=progress)
+        actual,_,_=probe(folder/'output.part.mp4')
+        if abs(actual-final)>.15:
+            raise ValueError('La duración de la vista previa no coincide con los segmentos. No se aplicaron cortes.')
+        (folder/'output.part.mp4').replace(folder/'output.mp4')
+        result={'segments':[{'start':x,'end':y} for x,y in keeps],
+                'removed':[{'start':x,'end':y} for x,y in removed],
+                'original_duration':original,'final_duration':final,'removed_duration':max(0,original-final),
+                'settings':{key:settings[key] for key in SILENCE_KEYS},'crossfade_ms':round(CROSSFADE_SECONDS*1000),'method':method}
+        message=(f'Cortes listos: {len(removed)} pausas. Puedes ajustar o restaurar segmentos.'
+                 if removed else 'Análisis terminado: no se detectaron pausas con estos parámetros. Puedes ajustar el umbral o la pausa mínima.')
+        update(status='complete',progress=100,message=message,result=result)
     def compile_skill(self,folder,data):
         self.save(folder,progress=30,message='Leyendo los ajustes localmente…')
         result=local_recipe(data['instructions'],style)
@@ -344,7 +443,7 @@ class Editor:
                 try:
                     self.command(folder,[sys.executable,str(Path(__file__).with_name('editing_reference_worker.py')),str(folder.resolve())],60,on_line=report_progress)
                     result=json.loads((folder/'vision-result.json').read_text())
-                except ImportFailure as exc:
+                except (ImportFailure,RuntimeError) as exc:
                     if 'tiempo' in str(exc).lower() or 'agotó' in str(exc).lower():
                         error='El proceso de análisis visual superó el límite de 60 segundos.'
                     else:
@@ -402,7 +501,7 @@ class Editor:
                 pauses.append((left, length))
         return pauses
 
-    def find_pauses(self, folder, cut, length, settings, requires_voice):
+    def find_pauses(self, folder, cut, length, settings, requires_voice, cues=None):
         try:
             speech = detect_voice_intervals(cut, settings['silence_min'])
         except ModuleNotFoundError as exc:
@@ -413,7 +512,9 @@ class Editor:
             reason = 'El detector de voz no está disponible.'
         else:
             if speech:
-                return speech_gap_removals(length, speech, settings['silence_min'], settings['silence_padding']), ''
+                vad=speech_gap_removals(length,speech,settings['silence_min'],settings['silence_padding'])
+                volume=self.volume_pauses(folder,cut,length,settings)
+                return combine_pauses(vad,volume,cues or [],settings['silence_padding'],length), ''
             if requires_voice:
                 raise ValueError('No se detectó voz en la selección. Elige un tramo donde se oiga la conversación.')
             reason = 'No se detectó voz en la selección.'
@@ -435,18 +536,8 @@ class Editor:
         if not segments:raise ValueError('La línea de tiempo no contiene ningún tramo de video.')
         if len(segments)!=1 or segments[0]!=(0.0,length):
             update(progress=8,message='Aplicando los cortes de la línea de tiempo…')
-            filters=[]
-            for i,(x,y) in enumerate(segments):
-                filters.append(f'[0:v]trim=start={x}:end={y},setpts=PTS-STARTPTS[v{i}]')
-                if audio:filters.append(f'[0:a]atrim=start={x}:end={y},asetpts=PTS-STARTPTS[a{i}]')
-            labels=''.join(f'[v{i}]'+(f'[a{i}]' if audio else '') for i in range(len(segments)))
-            filters.append(labels+f'concat=n={len(segments)}:v=1:a={int(audio)}[v]'+('[a]' if audio else ''))
-            graph=folder/'timeline-cuts.filter';graph.write_text(';'.join(filters))
             edited=folder/'timeline-cut.mp4'
-            args=['ffmpeg','-nostdin','-v','error','-y','-i',str(cut),'-filter_complex_threads','1','-filter_complex_script',str(graph),'-map','[v]']
-            if audio:args+=['-map','[a]']
-            args+=['-c:v','libx264','-threads','2','-preset','veryfast','-crf','18','-pix_fmt','yuv420p','-c:a','aac',str(edited)]
-            self.command(folder,args);cut=edited
+            self.cut_segments(folder,cut,segments,edited,audio);cut=edited
             timeline_layers=[{**layer,'ranges':remap_intervals([(layer['start'],layer['end'])],segments)} for layer in timeline_layers]
             length=sum(y-x for x,y in segments)
         else:
@@ -457,6 +548,10 @@ class Editor:
         if not audio and (requires_voice or settings['remove_silence']):
             raise ValueError('El clip no tiene una pista de audio para detectar la voz.')
         cues=[];note=''
+        prepared_cues=None
+        if config.get('silence_analysis_id'):
+            prepared_cues=remap_cues(json.loads((folder/'speech.json').read_text())['cues'],segments)
+            note=f'Cortes revisados en la timeline · {source_length-length:.2f} s retirados · uniones de audio de 20 ms. '
         if captions_enabled and config.get('subtitles'):
             for c in parse_subtitles(config['subtitles']):
                 x,y=max(0,c['start']-a),min(source_length,c['end']-a)
@@ -467,10 +562,13 @@ class Editor:
             note+='Tiempos por palabra aproximados del SRT/VTT. '
             if not cues:raise ValueError('No hay subtítulos en el tramo. Elige Sin subtítulos o importa un SRT/VTT válido.')
             if len(segments)!=1 or segments[0]!=(0.0,b-a):cues=remap_cues(cues,segments)
+        elif generate_captions:
+            cues=prepared_cues if prepared_cues is not None else self.transcribe(folder,cut,length,config.get('language'),update)
+            if not cues:raise ValueError('Whisper no encontró palabras para subtitular en el tramo seleccionado.')
         removals=[]
-        if settings['remove_silence']:
-            update(progress=12, message='Buscando pausas en el audio del tramo…')
-            pauses, fallback_note = self.find_pauses(folder, cut, length, settings, requires_voice)
+        if settings['remove_silence'] and not config.get('silence_analysis_id'):
+            update(progress=33, message='Buscando pausas en el audio del tramo…')
+            pauses, fallback_note = self.find_pauses(folder,cut,length,settings,requires_voice,cues if generate_captions else None)
             removals.extend(pauses)
             note += fallback_note
             if pauses:
@@ -481,7 +579,7 @@ class Editor:
                 minimum = f"{settings['silence_min']:g}".replace('.', ',')
                 note += f'No se encontraron pausas de al menos {minimum} s. '
         if settings['remove_fillers']:
-            spoken=self.transcribe(folder,cut,length,config.get('language'),update)
+            spoken=cues if generate_captions else prepared_cues if prepared_cues is not None else self.transcribe(folder,cut,length,config.get('language'),update)
             if not spoken:raise ValueError('No se detectó voz para buscar muletillas.')
             removals+=filler_intervals(spoken,settings['filler_words'])
             if generate_captions:
@@ -489,28 +587,13 @@ class Editor:
         keeps=keep_intervals(length,removals);clean_length=sum(y-x for x,y in keeps)
         if length-clean_length>.02:
             update(progress=34,message=f'Aplicando {len(keeps)} tramos · {length-clean_length:.2f} s eliminados…')
-            filters=[]
-            for i,(x,y) in enumerate(keeps):
-                filters.append(f'[0:v]trim=start={x}:end={y},setpts=PTS-STARTPTS[v{i}]')
-                if audio:filters.append(f'[0:a]atrim=start={x}:end={y},asetpts=PTS-STARTPTS[a{i}]')
-            labels=''.join(f'[v{i}]'+(f'[a{i}]' if audio else '') for i in range(len(keeps)))
-            filters.append(labels+f'concat=n={len(keeps)}:v=1:a={int(audio)}[v]'+('[a]' if audio else ''))
-            graph=folder/'cuts.filter';graph.write_text(';'.join(filters))
             cleaned=folder/'clean.mp4'
-            args=['ffmpeg','-nostdin','-v','error','-y','-i',str(cut),'-filter_complex_threads','1','-filter_complex_script',str(graph),'-map','[v]']
-            if audio:args+=['-map','[a]']
-            args+=['-c:v','libx264','-threads','2','-preset','veryfast','-crf','18','-pix_fmt','yuv420p','-c:a','aac',str(cleaned)]
-            self.command(folder,args);cut=cleaned;cues=remap_cues(cues,keeps)
+            self.cut_segments(folder,cut,keeps,cleaned,audio);cut=cleaned;cues=remap_cues(cues,keeps)
             if settings['remove_fillers']:
                 note+=f'La limpieza con muletillas acortó el tramo en {length-clean_length:.2f} s. '
             length=clean_length
         for layer in timeline_layers:
             layer['ranges']=remap_intervals(layer.get('ranges',[(layer['start'],layer['end'])]),keeps)
-        if generate_captions and not settings['remove_fillers']:
-            # Time the captions against the audio that will actually be exported.
-            cues = self.transcribe(folder, cut, length, config.get('language'), update, progress_range=(35,47))
-            if not cues:
-                raise ValueError('Whisper no encontró palabras para subtitular en el tramo seleccionado.')
         sizes={'vertical':(1080,1920),'square':(1080,1080),'landscape':(1920,1080)}
         w,h=sizes.get(settings['aspect'],(video['width']//2*2,video['height']//2*2))
         factor=min(1,1920/max(w,h));w=max(2,int(w*factor)//2*2);h=max(2,int(h*factor)//2*2)
@@ -565,7 +648,8 @@ class Editor:
         args+=['-filter_complex_threads','1','-filter_complex',graph,'-map','[out]','-map','0:a:0?',
               '-c:v','libx264','-threads','2','-preset','medium','-crf','18','-pix_fmt','yuv420p','-c:a','aac','-b:a','192k']
         if audio:args+=['-af','loudnorm=I=-16:TP=-1.5:LRA=11,aresample=async=1:first_pts=0' if settings['normalize'] else 'aresample=async=1:first_pts=0']
-        update(progress=48,message=f"Exportando {w}×{h} · {settings['fps']} fps…",settings=settings,note=note,kept_intervals=keeps)
+        update(progress=48,message=f"Exportando {w}×{h} · {settings['fps']} fps…",settings=settings,note=note,
+               kept_intervals=segments if config.get('silence_analysis_id') else keeps)
         def progress(line):
             if line.startswith('out_time_us='):
                 try:update(progress=min(98,48+int(float(line.split('=')[1])/1e6/length*50)))
@@ -602,7 +686,7 @@ class Editor:
                 p=self.home/'tasks'/match[1]/'state.json'
                 if not p.exists():h.reply({'error':'Edición no encontrada.'},404);return True
                 data=json.loads(p.read_text())
-                if data['kind']=='render' and data['status']=='complete':data['url']=self.ticket(match[1])
+                if data['kind'] in ('render','silence') and data['status']=='complete':data['url']=self.ticket(match[1])
                 h.reply(data);return True
             if method=='GET' and path=='/editing/renders':
                 rows=[json.loads(p.read_text()) for p in (self.home/'tasks').glob('*/state.json')]
@@ -699,6 +783,44 @@ class Editor:
                     folder,state=self.task('reference',name=str(data.get('name','Referencia'))[:100],reference_mode=mode)
                     state=self.save(folder,status='uploading',message='Subiendo video de referencia…')
                 h.reply(state,201);return True
+            if path=='/editing/silences':
+                jid=str(data.get('job_id',''));clip=str(data.get('clip',''))
+                if not re.fullmatch('[a-f0-9]{32}',jid) or not re.fullmatch(r'clip-\d+\.mp4',clip):
+                    raise ValueError('Clip inválido.')
+                a,b=float(data['start']),float(data['end'])
+                if not all(math.isfinite(v) for v in (a,b)) or not 0<=a<b<=600 or b-a<.25:
+                    raise ValueError('Selecciona al menos 0,25 segundos y hasta 10 minutos.')
+                supplied=data.get('settings',{})
+                if not isinstance(supplied,dict) or any(key not in SILENCE_KEYS for key in supplied):
+                    raise ValueError('Usa solo umbral, pausa mínima y respiro en el análisis de silencios.')
+                settings=style(supplied)
+                segments=validate_segments(data.get('segments',[{'start':a,'end':b}]),a,b)
+                with self.lock:
+                    jobpath=self.root/jid/'job.json';source=self.root/jid/clip
+                    if not jobpath.is_file() or not source.is_file():raise ValueError('El clip original ya no está disponible.')
+                    job=json.loads(jobpath.read_text())
+                    c=next((row for row in job.get('clips',[]) if row['file']==clip),None)
+                    if job['status']!='complete' or not c:raise ValueError('Clip no disponible.')
+                    if any(json.loads(p.read_text()).get('status') in ('running','queued','uploading') for p in self.root.glob('*/job.json')):
+                        raise ValueError('Espera a que termine el stream activo.')
+                    stat=source.stat();stamp={'size':stat.st_size,'mtime_ns':stat.st_mtime_ns}
+                    config={'job_id':jid,'clip':clip,'start':a,'end':b,'settings':settings,'base_segments':segments,
+                            'language':job.get('config',{}).get('language'),'source_stamp':stamp,
+                            'speech_model':os.environ.get('WHISPER_MODEL','small')}
+                    if data.get('preview_only'):
+                        previous=self.checked_analysis(data.get('analysis_id'),jid,clip,a,b,stamp)
+                        if any(previous['config']['settings'][key]!=settings[key] for key in SILENCE_KEYS):
+                            raise ValueError('Los parámetros cambiaron. Analiza de nuevo antes de actualizar la vista previa.')
+                        config.update(reuse_id=data['analysis_id'],base_segments=previous['config']['base_segments'],
+                                      preview_segments=segments)
+                    folder,state=self.task('silence',job_id=jid,clip=clip,title='Silencios · '+c.get('title',clip),config=config)
+                    try:
+                        try:os.link(source,folder/'source.mp4')
+                        except OSError:shutil.copyfile(source,folder/'source.mp4')
+                    except Exception:
+                        shutil.rmtree(folder);raise
+                    self.launch(folder,self.analyze_silences,config)
+                h.reply(state,202);return True
             if path=='/editing/renders':
                 jid=str(data.get('job_id',''));clip=str(data.get('clip',''))
                 if not re.fullmatch('[a-f0-9]{32}',jid) or not re.fullmatch(r'clip-\d+\.mp4',clip):raise ValueError('Clip inválido.')
@@ -714,19 +836,20 @@ class Editor:
                 recipe=template['settings'] if template else skill['settings'] if skill else {}
                 overrides={} if mode=='template' else style(data.get('overrides',{}),True)
                 settings=style({**({'caption':'none'} if mode=='template' else {}),**recipe,**overrides})
+                # Every template starts with the reviewed silence pass. Its style
+                # cannot disable cleanup; a completed plan preserves manual restores.
+                if template:settings['remove_silence']=True
+                if data.get('silence_settings') is not None:
+                    supplied=data['silence_settings']
+                    if not isinstance(supplied,dict) or any(key not in SILENCE_KEYS for key in supplied):
+                        raise ValueError('Parámetros de silencio inválidos.')
+                    settings.update(style(supplied,True))
                 if settings['logo_id'] and not self.logo_path(settings['logo_id']).is_file():raise ValueError('Selecciona un PNG guardado.')
                 subs=data.get('subtitles','')
                 if subs:parse_subtitles(subs)
                 timeline=data.get('timeline') or {}
                 if not isinstance(timeline,dict):raise ValueError('Configuración de línea de tiempo inválida.')
-                raw_segments=timeline.get('segments',[{'start':a,'end':b}])
-                if not isinstance(raw_segments,list) or not 1<=len(raw_segments)<=100:raise ValueError('La línea de tiempo admite de 1 a 100 segmentos de video.')
-                segments=[];previous=a
-                for row in raw_segments:
-                    if not isinstance(row,dict):raise ValueError('Segmento de video inválido.')
-                    start,end=float(row.get('start')),float(row.get('end'))
-                    if not all(math.isfinite(v) for v in (start,end)) or start<a or end>b or end-start<.1 or start<previous-.001:raise ValueError('Los segmentos deben estar ordenados y dentro del clip.')
-                    segments.append({'start':start,'end':end});previous=end
+                segments=[{'start':x,'end':y} for x,y in validate_segments(timeline.get('segments',[{'start':a,'end':b}]),a,b)]
                 raw_layers=timeline.get('layers') or []
                 if not isinstance(raw_layers,list) or len(raw_layers)>50:raise ValueError('La línea de tiempo admite hasta 50 capas de texto o imagen.')
                 layers=[]
@@ -753,10 +876,19 @@ class Editor:
                     if job['status']!='complete' or not c:raise ValueError('Clip no disponible.')
                     if any(json.loads(p.read_text()).get('status') in ('running','queued','uploading') for p in self.root.glob('*/job.json')):raise ValueError('Espera a que termine el stream activo.')
                     config={'start':a,'end':b,'settings':settings,'subtitles':subs,'language':job['config'].get('language'),'edit_mode':mode,'skill':skill,'template':template,'timeline':timeline}
+                    if data.get('silence_analysis_id'):
+                        source_stat=(self.root/jid/clip).stat()
+                        previous=self.checked_analysis(data['silence_analysis_id'],jid,clip,a,b,
+                            {'size':source_stat.st_size,'mtime_ns':source_stat.st_mtime_ns})
+                        if any(previous['config']['settings'][key]!=settings[key] for key in SILENCE_KEYS):
+                            raise ValueError('Los parámetros de silencio cambiaron. Vuelve a analizar antes de exportar.')
+                        config['silence_analysis_id']=data['silence_analysis_id']
                     folder,state=self.task('render',job_id=jid,clip=clip,title=c.get('title',clip),config=config)
                     try:
                         try:os.link(self.root/jid/clip,folder/'source.mp4')
                         except OSError:shutil.copyfile(self.root/jid/clip,folder/'source.mp4')
+                        if config.get('silence_analysis_id'):
+                            shutil.copyfile(self.home/'tasks'/config['silence_analysis_id']/'speech.json',folder/'speech.json')
                     except Exception:
                         shutil.rmtree(folder);raise
                     self.launch(folder,self.render,config)
