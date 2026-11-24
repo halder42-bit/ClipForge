@@ -32,6 +32,15 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),asse
   assert.equal(await page.locator('#silenceRemoved button').count(),1);
   assert.equal(await page.locator('#silenceProgress').evaluate(el=>el.previousElementSibling.id),'silenceAnalyze');
   await page.locator('#silenceComparison summary').click();await page.locator('#silenceAfter').waitFor({state:'visible'});
+  for(const theme of ['dark','light']){
+   const contrast=await page.evaluate(theme=>{
+    document.documentElement.dataset.theme=theme;
+    const luminance=color=>{const values=color.match(/[\d.]+/g).slice(0,3).map(x=>{const v=Number(x)/255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4;});return values[0]*.2126+values[1]*.7152+values[2]*.0722;};
+    const background=luminance(getComputedStyle(document.getElementById('silencePanel')).backgroundColor);
+    return [...document.querySelectorAll('#silenceTitle,.silence-controls label,#silenceStatus,#silenceComparison summary')].map(el=>{const foreground=luminance(getComputedStyle(el).color);return (Math.max(background,foreground)+.05)/(Math.min(background,foreground)+.05);});
+   },theme);
+   assert.ok(contrast.every(ratio=>ratio>=4.5),'Silence labels must remain readable in '+theme+' mode');
+  }
   fs.mkdirSync('test-artifacts',{recursive:true});await page.screenshot({path:'test-artifacts/editor-desktop.png'});
   await page.setViewportSize({width:390,height:844});await page.locator('#clipEditDialog').evaluate(e=>e.scrollTop=0);await page.screenshot({path:'test-artifacts/editor-mobile.png'});
   assert.equal(await page.locator('#clipEditDialog').evaluate(e=>e.scrollWidth<=e.clientWidth+1),true,'Mobile editor must not overflow horizontally');
