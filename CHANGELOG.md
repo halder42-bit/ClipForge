@@ -1,5 +1,16 @@
 # Historial de versiones
 
+## 0.14.0 — Fase 1: silencios editables
+
+- Analiza pausas antes de aplicar la plantilla: VAD local, nivel de audio y marcas por palabra.
+- Expone umbral, pausa mínima y respiro; barra por etapas debajo de Analizar, comparación reproducible y duración original/final.
+- Presenta los tramos conservados como segmentos y permite restaurar pausas individuales o todas, ajustar bordes y deshacer.
+- Suaviza las uniones de audio con crossfades de 20 ms sin pérdida acumulada de sincronía.
+- Exporta exactamente los cortes revisados, reutiliza la transcripción y conserva las restauraciones manuales.
+- Muestra el diagnóstico real de FFmpeg y conserva los segmentos previos cuando falla el análisis.
+- Incluye las vistas previas de silencios en la limpieza asociada al clip/stream.
+- Mantiene la interfaz actual y deja las fases 2–5 pendientes de confirmación.
+
 ## 0.13.0
 
 - Abre los clips en un editor manual con vista previa y pistas de video, texto e imagen.

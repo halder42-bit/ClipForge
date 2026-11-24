@@ -21,7 +21,7 @@ def render_states(editor):
             raise ValueError('Hay una tarea de edición ilegible. Revisa sus datos antes de borrar.') from None
         if not isinstance(state, dict):
             raise ValueError('Hay una tarea de edición inválida. No se borró automáticamente.')
-        if state.get('kind') == 'render':
+        if state.get('kind') in ('render', 'silence'):
             rows.append((folder, state))
     return rows
 
