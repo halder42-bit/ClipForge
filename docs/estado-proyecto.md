@@ -8,7 +8,7 @@ Autorizada por el usuario con «empieza la fase 3». Editor de navegador complet
 
 Se usa el reloj de salida en las capas y se mantienen los tiempos originales de los segmentos. La restauración de pausas sigue disponible. La biblioteca de medios convierte localmente, valida límites, sirve URLs firmadas y protege recursos referenciados. Los renders toman una copia de sus recursos. Las composiciones v1 se convierten al abrir; v2 guarda tiempos proporcionales y volumen. Los subtítulos específicos del clip no se convierten en texto fijo de una plantilla.
 
-Validación prevista: regresión completa pertinente y navegador en GitHub Actions; el entorno de ejecución local no estaba disponible al implementar. No afirmar validación en el equipo Windows del usuario. Consultar los checks del commit entregado. La fase 4 no empieza hasta la confirmación del usuario.
+Validación de entrega: regresión del motor y contratos de interfaz, FFmpeg real para mezcla/superposición/orden de capas/sincronía y navegador para importación, arrastre, recorte, atajos, subtítulos, plantillas y recuperación del borrador. Los resultados y capturas quedan en GitHub Actions; consultar los checks del commit entregado. Se corrigieron la comparación de pausas tras cambios de segmentos, la carrera al cerrar/reabrir y el ancho de la interfaz móvil. No se ha validado en el equipo Windows del usuario. La fase 4 no empieza hasta su confirmación.
 
 ## Entrega 0.15.0 — Fase 2
 

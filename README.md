@@ -97,11 +97,16 @@ python -m compileall -q server
 python -m unittest discover -s server -v
 node --check dist/app.js
 node --check dist/editing.js
+node --check dist/studio.js
+node --check dist/timeline-model.js
 node --check dist/storage.js
 node test_frontend.cjs
 node test_editing_frontend.cjs
 node test_storage_frontend.cjs
+node test_timeline_model.cjs
 ```
+
+Navegador real, después de instalar Playwright y Chromium: `node test_editor_browser.cjs` y `node test_studio_browser.cjs`. Ambos usan un motor aislado y guardan capturas en `test-artifacts/`. La importación y reproducción de medios son reales; los trabajos de análisis/render del navegador usan respuestas controladas. `server/test_studio.py` comprueba la exportación real con FFmpeg, muestras de audio, píxeles, orden de capas y sincronía de segmentos reordenados.
 
 Requieren FFmpeg, DejaVu, Python y dependencias de transporte de `server/requirements.txt`. Las pruebas usan APIs/transcripciones simuladas y medios sintéticos; no sustituyen validar tus claves, enlaces y videos reales. Hay una diferencia preexistente en `test_z_export_pads_delayed_video_start` con FFmpeg 7.1.5: el inicio de la pista de video no satisface el relleno esperado; las cuatro pruebas de eventos A/V pasan. CI usa Ubuntu 24.04/FFmpeg 6.1.1. 0.9.0 separa las modalidades de edición y añade controles de título, subtítulos y tamaño de logo. 0.8.2 permite eliminar skills y plantillas personales con confirmación. 0.8.1 corrige la lectura de recetas Markdown descriptivas y muestra progreso durante la importación. 0.8.0 amplía el render de ediciones individuales; no modifica el exportador de clips del análisis.
 
