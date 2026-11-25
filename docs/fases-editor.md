@@ -1,7 +1,7 @@
 # Mejora del editor por fases
 
 Base revisada: 0.13.0, commit 4a289b898f4a888511b1f544e9c2860cf9a2ef46.
-La entrega 0.14.0 implementa únicamente la fase 1. Esperar la confirmación del
+La entrega 0.14.0 implementó la fase 1; la 0.15.0 implementa la fase 2 autorizada por el usuario. Esperar la confirmación del
 usuario al final de cada fase antes de iniciar la siguiente.
 
 ## Diagnóstico del código anterior
@@ -102,3 +102,39 @@ Primera implementación recomendada: timeout único corto, circuit breaker,
 registro y medición. Con esos datos introducir el respaldo escalonado y la
 concurrencia por bloques, sin disparar solicitudes contra los cuatro proveedores
 para cada bloque.
+
+
+## Fase 2 — 0.15.0
+
+El flujo usa el mismo clip y conserva el recorte en cada paso. Las tareas de preparación se ejecutan en segundo plano: silencio primero, estilo/capas después. La timeline abre con un resultado renderizado, además de los segmentos y capas editables. Al ajustar algo se muestra la composición de trabajo; Actualizar resultado genera la versión completa, incluidos los subtítulos. Exportar puede reutilizarla si no hubo cambios.
+
+Crear plantilla comienza con un segmento del tramo elegido, sin capas añadidas y sin subtítulos. Las capacidades actuales permiten formato, subtítulos, texto e imágenes. La plantilla guarda tiempos de capas entre 0 y 1 respecto al tramo; al aplicarla a otro clip se expanden proporcionalmente. Los cortes de voz se vuelven a calcular para cada clip. Las plantillas incluidas se conservan; Editar una copia crea una personal. Las personales se actualizan con control de revisión y se eliminan con confirmación. Sus medios y resultados anteriores se conservan.
+
+### Archivos de la fase 2
+
+| Archivo | Cambio |
+| --- | --- |
+| dist/editing.js | Flujo, biblioteca completa, preparación, resultado en timeline, creación/edición/guardado, borradores con recorte |
+| dist/index.html | Acciones separadas, campos de recorte, progreso de preparación, controles y guardado de composición |
+| dist/style.css | Tarjetas, botones, formulario y resultado adaptables |
+| server/template_composition.py | Validación de capas/miniaturas y tiempos proporcionales |
+| server/editing.py | Persistencia/actualización de composiciones, revisión concurrente, capas de plantilla al renderizar |
+| server/test_template_composition.py | API, conflictos, validación, reutilización y eliminación sin pérdida de medios |
+| test_editing_frontend.cjs | Contrato actualizado del flujo y compatibilidad de funciones existentes |
+| test_editor_browser.cjs | Recorte → elegir/crear/editar/eliminar → resultado; restauración, borrador, error y móvil |
+| VERSION, dist/app.js | Versión 0.15.0 |
+| README.md, CHANGELOG.md, ACTUALIZAR-WINDOWS.md, docs/estado-proyecto.md, docs/fases-editor.md | Uso, continuidad, recuperación y aceptación |
+
+### Pruebas de aceptación
+
+1. Editar un clip. Definir un inicio distinto de cero y un final anterior al final real. Siguiente debe conservar exactamente ese tramo.
+2. Elegir Clips Fuego Sencillos. Ver primero el análisis de pausas y después la aplicación del estilo. La timeline debe abrir con el resultado generado y segmentos independientes.
+3. Restaurar una pausa, actualizar el resultado y exportar. La pausa restaurada permanece y los subtítulos siguen al audio.
+4. Volver a Plantillas → Crear. Debe abrir solo el tramo con video/audio original. Añadir un texto y una imagen, elegir formato, nombrar y guardar.
+5. Aplicar esa plantilla a otro tramo de duración diferente. Verificar posición, tamaño, texto y duración proporcional de las capas.
+6. Editar la plantilla personal y guardar cambios. Debe actualizarse una sola tarjeta. Editar una incluida debe guardar una copia.
+7. Eliminar una personal: cancelar debe conservarla; confirmar debe quitarla, manteniendo imágenes y videos exportados.
+8. Cerrar y abrir Editar → Retomar borrador. Debe recuperar rango, estilo, capas y cortes; una preparación pendiente debe poder consultarse.
+9. Probar un tramo sin voz: mostrar el error y permitir regresar a Plantillas, sin avanzar automáticamente a un render sin cortes.
+
+La fase 3 (editor a pantalla completa y pistas adicionales), la fase 4 (biblioteca gráfica ampliada) y la fase 5 (proveedores) quedan pendientes de confirmación.

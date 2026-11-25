@@ -1,4 +1,4 @@
-# ClipForge 0.14.0
+# ClipForge 0.15.0
 
 Estudio privado de un solo usuario para convertir streams en clips y editar cada resultado. Interfaz HTML/CSS/JavaScript y motor Python con FFmpeg, Faster Whisper y yt-dlp. No incluye cuentas multiusuario ni base de datos SQL: guarda videos y JSON en volúmenes Docker.
 
@@ -27,19 +27,28 @@ La selección analiza **lo dicho**, no gestos, risas no transcritas, acciones vi
 
 ## Editar los resultados
 
-Al pulsar **Editar**, el clip abre una línea de tiempo. Puedes dividir segmentos en el cabezal, eliminar segmentos o capas, añadir texto e imágenes PNG/JPG/WebP, arrastrarlas en la vista previa, ajustar posición, tamaño y duración, y deshacer o rehacer cambios. El borrador se guarda en el navegador. El video conserva su audio original. Los cortes y capas se componen con FFmpeg al exportar; la edición conserva el original y crea una nueva versión.
+Al pulsar **Editar** se abre el recorte. Define el inicio y el final con los marcadores o los campos de segundos y pulsa **Siguiente**. La segunda pantalla muestra todas las plantillas en tarjetas y separa **Elegir**, **Crear**, **Editar** y **Eliminar**.
 
-El selector de estilo base permite mantener el video original o aplicar **Clips Fuego Sencillos**. Esa plantilla conserva el encuadre en 9:16, elimina silencios localmente, genera subtítulos blancos en MAYÚSCULAS de hasta dos palabras y coloca el logo KICK FuegoB23 debajo del video. Las capas añadidas en la línea de tiempo se sincronizan con los segmentos y con los silencios recortados. En esta primera entrega no hay pistas de música separadas, transiciones ni fotogramas clave.
+- **Elegir**: selecciona una tarjeta y aplica la plantilla. Primero se analizan y cortan las pausas; después se genera el video con el estilo y las capas guardadas. El resultado abre en la timeline, conservando los segmentos editables y restaurables.
+- **Crear**: abre únicamente el tramo seleccionado, sin capas ni subtítulos añadidos. Configura formato/subtítulos, añade texto o imágenes, escribe un nombre y guarda. La miniatura se captura de la vista actual.
+- **Editar**: abre una plantilla en la timeline. Las personales se actualizan sin cambiar su identificador; las incluidas se editan como una copia. Si otra ventana cambió la plantilla, el servidor avisa antes de sobrescribirla.
+- **Eliminar**: pide confirmación y elimina solo la receta personal. Conserva las imágenes y los videos exportados.
+
+Las capas se guardan con tiempos proporcionales al tramo y se adaptan al aplicar la plantilla a otro clip. Los silencios se calculan de nuevo para ese clip: no se reutilizan cortes de otro video. Las plantillas anteriores, que contienen solo ajustes, siguen siendo compatibles.
+
+**Clips Fuego Sencillos** conserva el video completo en 9:16, elimina pausas, genera subtítulos blancos en MAYÚSCULAS de hasta dos palabras y coloca el logo KICK FuegoB23 debajo. Tras modificar cortes, capas o estilo, la vista vuelve al modo de ajuste. **Actualizar resultado** genera el MP4 con todas las instrucciones para revisarlo; si no haces cambios después, **Exportar** reutiliza ese mismo resultado. El botón **Retomar mi borrador guardado** recupera el recorte y la composición al abrir el clip.
+
+Esta entrega usa las pistas de video, audio original, texto e imagen existentes. El editor a pantalla completa, la música y los demás tipos de pistas corresponden a la fase 3.
 
 ### Cortar silencios antes de editar
 
-Al elegir **Clips Fuego Sencillos** comienza el análisis local de pausas. También puedes usar **Analizar y cortar pausas** con el estilo Original. Configura el umbral (−35 dB de inicio), la pausa mínima (0,35 s) y el respiro antes/después de la voz (100 ms). VAD y FFmpeg miden el audio, y las palabras de Whisper ayudan a proteger el habla. El análisis y la transcripción permanecen locales.
+Al aplicar cualquier plantilla comienza el análisis local de pausas. En una composición nueva también puedes usar **Analizar y cortar pausas**. Configura el umbral (−35 dB de inicio), la pausa mínima (0,35 s) y el respiro antes/después de la voz (100 ms). VAD y FFmpeg miden el audio, y las palabras de Whisper ayudan a proteger el habla. El análisis y la transcripción permanecen locales.
 
 La barra bajo el botón informa de preparación, detección, transcripción y generación de la comparación. Revisa **Antes → Después** y sus duraciones. Cada tramo conservado aparece como un bloque; selecciona uno y ajusta inicio/final. La pista **PAUSAS** y el listado permiten restaurar una pausa o todas. Después de modificar cortes, pulsa **Actualizar vista previa con mis cortes** para escuchar la nueva unión.
 
 El audio usa crossfades de 20 ms sin acortar su reloj respecto al video. Al exportar se respetan los segmentos revisados, incluidas las pausas restauradas; no se detectan/cortan por segunda vez. Las palabras ya calculadas se reutilizan para los subtítulos y para cambiar la sensibilidad. Las vistas previas de silencios muestran el recorte; el estilo y las capas se añaden en la exportación. Los errores detienen el análisis y muestran el detalle, sin reemplazar tus segmentos.
 
-La nueva interfaz de recorte/plantillas, el editor a pantalla completa y la optimización de proveedores se entregarán por fases después de confirmar el corte. Plan y diagnóstico: [docs/fases-editor.md](docs/fases-editor.md).
+El flujo de recorte/plantillas está implementado. El editor a pantalla completa y la optimización de proveedores continúan por fases después de confirmar esta entrega. Plan y diagnóstico: [docs/fases-editor.md](docs/fases-editor.md).
 
 ## Proveedores y consumo
 

@@ -1,5 +1,16 @@
 # Historial de versiones
 
+## 0.15.0 — Fase 2: recorte, plantillas y revisión
+
+- Abre Editar en el recorte y conserva sus límites durante todo el flujo.
+- Muestra todas las plantillas en tarjetas con acciones separadas para elegir, crear, editar y eliminar.
+- Prepara silencios y luego estilo/capas antes de abrir el resultado en la timeline; detiene el flujo si falla una etapa.
+- Crea composiciones limpias y guarda formato, subtítulos, capas de texto/imagen y miniatura como plantilla reutilizable.
+- Actualiza plantillas personales con control de cambios concurrentes; permite editar las incluidas como una copia y confirma la eliminación.
+- Adapta las capas proporcionalmente al nuevo tramo, conserva los cortes restaurados y reutiliza el MP4 revisado al exportar sin modificaciones.
+- Recupera recorte, composición y tareas pendientes mediante Retomar borrador.
+- Mantiene las capacidades actuales de la timeline; fases 3–5 pendientes de confirmación.
+
 ## 0.14.0 — Fase 1: silencios editables
 
 - Analiza pausas antes de aplicar la plantilla: VAD local, nivel de audio y marcas por palabra.
