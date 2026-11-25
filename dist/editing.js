@@ -753,7 +753,7 @@
     get:()=>({range,segments:timelineSegments,layers:timelineLayers,selected:timelineSelected,style:currentStyle(),silence:silenceState,library,initialized:timelineInitialized,ready:timelineReady,busy:silenceBusy||flowBusy,step:flowStep,audioVolume:timelineAudioVolume,result:showResult&&resultIsCurrent()?resultPreview:null,renderId:resultPreview?.id}),
     set:next=>{if(next.segments)timelineSegments=next.segments;if(next.layers)timelineLayers=next.layers;},
     select:value=>{timelineSelected=value;},
-    restoreGap:restoreSilenceGap,adjust:beginAdjusting,draft:saveTimelineDraft,snapshot:()=>JSON.stringify(timelineState()),restore:restoreTimelineState,
+    restoreGap:restoreSilenceGap,summary:updateSilenceSummary,adjust:beginAdjusting,draft:saveTimelineDraft,snapshot:()=>JSON.stringify(timelineState()),restore:restoreTimelineState,
     reloadLibrary:async()=>{await loadLibrary();populateTimelineImages();},
     commit:(next,before)=>{
       if(before){beginAdjusting();timelineUndoStack.push(before);if(timelineUndoStack.length>30)timelineUndoStack.shift();timelineRedoStack=[];timelineHistoryButtons();}

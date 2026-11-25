@@ -187,7 +187,7 @@ window.ClipStudio={create(h){
     E('studioDuration').textContent=h.format(total)+' · '+s.segments.length+' segmentos';
     E('studioZoomValue').textContent=zoom+' px/s';E('studioZoom').value=zoom;
     E('studioOriginalVolume').value=s.audioVolume;E('timelineDelete').disabled=!s.selected||s.busy;E('studioDuplicate').disabled=!s.selected||s.busy;E('timelineSplit').disabled=s.busy;
-    updateCursor();h.draft();refreshLibrary();start();
+    updateCursor();h.summary();h.draft();refreshLibrary();start();
   }
   function inspect(){
     const s=state(),selected=s.selected,layer=s.layers.find(x=>x.id===selected?.id),base=s.segments.find(x=>x.id===selected?.id);

@@ -44,12 +44,14 @@ jobs:
           node test_timeline_model.cjs
 
       - name: Install browser test dependencies
+        id: browser_deps
         run: |
           npm install --no-save --package-lock=false playwright
           npx playwright install --with-deps chromium
       - name: Check editor in a real browser
         run: node test_editor_browser.cjs
       - name: Check full-window studio in a real browser
+        if: ${{ !cancelled() && steps.browser_deps.outcome == 'success' }}
         run: node test_studio_browser.cjs
       - name: Save browser screenshots
         if: always()
