@@ -1,6 +1,6 @@
 """Compose explicit timeline layers on the final output clock."""
 import math
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFont
 
 
 def ass_time(seconds):
@@ -25,13 +25,28 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 """
     lines = [header]
     for layer in layers:
+        size = max(8, round(layer['size']*width/540))
+        try:
+            font = ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf', size)
+        except OSError:
+            font = ImageFont.load_default()
+        rows, current = [], ''
+        for word in layer['text'].split():
+            candidate = (current + ' ' + word).strip()
+            if current and font.getlength(candidate) > width*layer['width']/100:
+                rows.append(current)
+                current = word
+            else:
+                current = candidate
+        if current:
+            rows.append(current)
         # Backslashes and braces are text, never user-supplied ASS instructions.
-        text = layer['text'].replace('\\', '＼').replace('{', '｛').replace('}', '｝').replace('\n', r'\N')
+        text = '\n'.join(rows).replace('\\', '＼').replace('{', '｛').replace('}', '｝').replace('\n', r'\N')
         color = layer['color'].lstrip('#')
         bgr = color[4:6] + color[2:4] + color[:2]
         alpha = round(255 * (1-layer.get('opacity', 100)/100))
         tags = (r'{\an5\pos(' + f"{width*layer['x']/100:.2f},{height*layer['y']/100:.2f}" +
-                r')\fs' + str(round(layer['size']*width/540)) +
+                r')\q2\fs' + str(size) +
                 r'\c&H' + bgr + r'&\alpha&H' + f'{alpha:02X}' + '&}')
         for a, b in layer.get('ranges', [(layer['start'], layer['end'])]):
             lines.append(f"Dialogue: {layer.get('track', 0)},{ass_time(a)},{ass_time(b)},Default,,0,0,0,,{tags}{text}\n")
@@ -62,6 +77,19 @@ def compose(editor, folder, layers, width, height, length, args, graph, last, in
         graph += f';[0:a]volume={base_volume/100},aresample=48000,apad,atrim=duration={length}[originalaudio]'
         audio_inputs.append('originalaudio')
     manual_captions = []
+    caption_group = 0
+    def flush_captions():
+        nonlocal graph, last, caption_group
+        if not manual_captions:
+            return
+        path = folder / f'timeline-captions-{caption_group}.ass'
+        captions_file(path, manual_captions, width, height)
+        escaped = str(path.resolve()).replace('\\', '/').replace(':', r'\:').replace("'", r"\'")
+        label = f'manualcaptions{caption_group}'
+        graph += f";[{last}]ass='{escaped}'[{label}]"
+        last = label
+        caption_group += 1
+        manual_captions.clear()
     for index, layer in enumerate(sorted(layers, key=lambda row: row.get('track', 0))):
         intervals = layer.get('ranges', [])
         if not intervals:
@@ -69,6 +97,7 @@ def compose(editor, folder, layers, width, height, length, args, graph, last, in
         if layer['type'] == 'caption':
             manual_captions.append(layer)
             continue
+        flush_captions()
         start, end = intervals[0][0], intervals[-1][1]
         span = end-start
         if span <= 0:
@@ -116,12 +145,7 @@ def compose(editor, folder, layers, width, height, length, args, graph, last, in
                   f"[{last}][layer{index}]overlay=x={x}:y={y}:enable='{enable}':eof_action=repeat[timeline{index}]")
         last = 'timeline'+str(index)
         input_index += 1
-    if manual_captions:
-        path = folder / 'timeline-captions.ass'
-        captions_file(path, manual_captions, width, height)
-        escaped = str(path.resolve()).replace('\\', '/').replace(':', r'\:').replace("'", r"\'")
-        graph += f";[{last}]ass='{escaped}'[manualcaptions]"
-        last = 'manualcaptions'
+    flush_captions()
     audio_label = None
     if mix:
         if not audio_inputs:

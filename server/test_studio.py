@@ -94,7 +94,8 @@ class StudioTests(unittest.TestCase):
                     {'type':'audio','media_id':audio['id'],'start':.25,'end':1.75,'source_in':.25,'volume':50,'track':0},
                     {'type':'image','image_id':png['id'],'start':0,'end':.4,'width':10,'x':0,'y':0,'track':2},
                     {'type':'shape','shape':'rectangle','color':'#00ff00','start':1.4,'end':1.9,'width':25,'height':20,'x':0,'y':100,'track':3},
-                    {'type':'caption','text':r'{\p1} HOLA','start':.1,'end':.4,'width':80,'x':50,'y':70,'size':20,'color':'#ffffff','track':5}]
+                    {'type':'caption','text':r'{\p1} HOLA','start':.1,'end':.4,'width':80,'x':50,'y':70,'size':20,'color':'#ffffff','track':5},
+                    {'type':'shape','shape':'rectangle','color':'#c000c0','start':.1,'end':.3,'width':80,'height':25,'x':50,'y':70,'track':6}]
                 data={'job_id':job.name,'clip':source.name,'start':0,'end':3,'edit_mode':'manual','overrides':{'caption':'none','remove_silence':False},
                       'timeline':{'version':2,'audio_volume':0,'segments':[{'start':2,'end':3},{'start':0,'end':1}],'layers':layers}}
                 task=req('/editing/renders',data);done=poll('/editing/tasks/'+task['id'],('complete','failed'))
@@ -110,7 +111,9 @@ class StudioTests(unittest.TestCase):
                 samples=np.frombuffer(ffmpeg('-i',out,'-vn','-ar','48000','-ac','1','-f','f32le','pipe:1'),dtype=np.float32)
                 rms=lambda a,b:float(np.sqrt(np.mean(samples[int(a*48000):int(b*48000)]**2)))
                 self.assertGreater(rms(.6,.9),.025);self.assertLess(rms(.05,.15),.005);self.assertLess(rms(1.85,1.95),.005)
-                self.assertNotIn(r'{\p1}',(out.parent/'timeline-captions.ass').read_text())
+                self.assertNotIn(r'{\p1}',(out.parent/'timeline-captions-0.ass').read_text())
+                self.assertLess(frame(.2)[100:130,40:280,1].max(),40) # Higher object covers captions.
+                self.assertGreater(frame(.35)[100:140,40:280,1].max(),180) # Caption visible after object ends.
                 # Template references block library deletion, while existing MP4s remain immutable.
                 template=req('/editing/templates',{'name':'Recursos','settings':{'caption':'none'},'composition':{'version':2,'layers':[{**layers[0],'start':0,'end':1},{**layers[2],'start':0,'end':1}]}})
                 with self.assertRaises(HTTPError):req('/editing/media/'+video['id'],method='DELETE')

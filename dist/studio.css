@@ -2,7 +2,7 @@
 #clipEditDialog.studio-open{position:fixed;inset:0;width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;border-radius:0;overflow:hidden;background:#111a15;color:#eef4e9;--ink:#eef4e9;--muted:#b9c9b1;--line:#3d5040;--panel:#1a281f;--bg:#111a15}
 .studio-open>.eyebrow,.studio-open>h2,.studio-open>.edit-steps,.studio-open>#clipEditHistory{display:none}
 .studio-open>#clipEditClose{position:fixed;top:13px;right:12px;z-index:20;color:#eef4e9}
-.studio-open #manualTimeline{height:100%;display:grid;grid-template-rows:62px minmax(0,1fr) minmax(185px,35dvh);gap:0;padding:0;min-width:0}
+.studio-open #manualTimeline{height:100%;width:100%;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:62px minmax(0,1fr) minmax(185px,35dvh);gap:0;padding:0;min-width:0}
 #manualTimeline.hidden{display:none}
 .studio-header{display:flex;align-items:center;gap:12px;padding:8px 58px 8px 18px;border-bottom:1px solid #3d5040;background:#1a281f;min-width:0}
 .studio-heading{flex:1;min-width:0}.studio-heading h3{font-size:17px;line-height:1.2;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.studio-heading p{font-size:10px;margin:4px 0 0;color:#b9c9b1}
@@ -41,7 +41,7 @@
 .studio-asset-add{background:transparent;color:#eef4e9;border:0;border-radius:0;padding:8px;display:flex;flex:1;align-items:center;flex-direction:column;gap:8px;cursor:grab;min-width:0;min-height:100px}
 .studio-asset-add img{width:100%;height:50px;object-fit:contain;background:#0c120e;border-radius:5px}.studio-asset-add strong{font-size:10px;line-height:1.4;overflow-wrap:anywhere}.studio-asset-icon{font-size:28px;color:#c9f96b}
 .studio-asset-delete{font-size:10px;color:#ffd8c4;background:#30402e;border:0;border-top:1px solid #485c43;padding:6px;cursor:pointer}
-.studio-bottom{display:flex;flex-direction:column;min-height:0;border-top:1px solid #4a5f44;background:#16221a}
+.studio-bottom{display:flex;flex-direction:column;min-width:0;min-height:0;border-top:1px solid #4a5f44;background:#16221a}
 .studio-toolbar{display:flex;align-items:center;gap:6px;padding:8px 12px;border-bottom:1px solid #3d5040;flex-shrink:0;overflow-x:auto}
 .studio-toolbar>button{white-space:nowrap}.studio-toolbar label{display:flex;align-items:center;gap:7px;margin-left:auto}.studio-toolbar #studioZoom{width:90px;margin:0;min-height:20px}.studio-toolbar output,.studio-duration{font-size:10px;white-space:nowrap;color:#c7d7bd}
 .studio-toolbar #studioSnap[aria-pressed=true]{border-color:#c9f96b;background:#375a2d;color:#efffdb}

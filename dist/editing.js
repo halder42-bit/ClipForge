@@ -529,7 +529,7 @@
   function close(){++assetEpoch;uploadXHR?.abort();busy(false);E('clipEditDialog').close();}
   E('clipEditClose').onclick=close;
   E('clipEditDialog').addEventListener('cancel',()=>{++assetEpoch;uploadXHR?.abort();busy(false);});
-  E('clipEditDialog').addEventListener('close',()=>{++epoch;studio?.stop();pause();if(referenceURL){URL.revokeObjectURL(referenceURL);referenceURL=null;}});
+  E('clipEditDialog').addEventListener('close',()=>{if(E('clipEditDialog').open)return;++epoch;studio?.stop();pause();if(referenceURL){URL.revokeObjectURL(referenceURL);referenceURL=null;}});
   function selectionUI(){show('clipSelection',selectMode);E('editSelectedClip').disabled=!selection;document.querySelectorAll('.clip-edit-selection').forEach(x=>x.classList.toggle('hidden',!selectMode));}
   E('editClips').onclick=()=>{selectMode=true;selectionUI();};
   E('cancelClipSelection').onclick=()=>{selectMode=false;selection=null;document.querySelectorAll('.clip-edit-checkbox').forEach(x=>x.checked=false);selectionUI();};

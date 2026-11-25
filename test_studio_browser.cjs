@@ -83,9 +83,10 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),asse
   await page.locator('#studioSave').evaluate(e=>e.open=false);
   await page.locator('#clipEditError').evaluate(e=>e.textContent='');
   await page.screenshot({path:'test-artifacts/studio-desktop.png'});
-  const previewJpeg=await page.screenshot({type:'jpeg',quality:60});console.log('STUDIO_DESKTOP_JPEG:'+previewJpeg.toString('base64'));
+  assert.deepEqual(errors,[]);
   await page.setViewportSize({width:390,height:844});await page.screenshot({path:'test-artifacts/studio-mobile.png'});
-  assert.equal(await page.locator('#clipEditDialog').evaluate(e=>e.scrollWidth<=e.clientWidth+1),true);
+  const dimensions=await page.locator('#clipEditDialog').evaluate(e=>({width:e.clientWidth,scroll:e.scrollWidth}));
+  assert.ok(dimensions.scroll<=dimensions.width+1,JSON.stringify(dimensions));
   assert.deepEqual(errors,[]);console.log('Studio browser checks passed: fullscreen layout, real media uploads, drag/drop, trimming, canvas movement, split/duplicate/reorder, shortcuts, zoom/snap, captions, template persistence and draft recovery.');
  }catch(e){if(page)await page.screenshot({path:'test-artifacts/studio-failure.png'}).catch(()=>{});throw e;}
  finally{await browser?.close();server.kill();fs.rmSync(root,{recursive:true,force:true});}
