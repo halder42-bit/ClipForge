@@ -50,20 +50,21 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),asse
   await page.locator('#timelineResultVideo').waitFor({state:'visible'});
   assert.deepEqual(requests.slice(0,2).map(x=>x.kind),['silence','render']);assert.equal(lastRender().start,.25);assert.equal(lastRender().end,2.75);assert.ok(lastRender().silence_analysis_id);
   assert.equal(lastRender().overrides.caption,'plain');assert.equal(lastRender().overrides.caption_case,'upper');assert.equal(lastRender().overrides.caption_words,2);
-  assert.equal(await page.locator('#timelineTracks .timeline-track').first().locator('.timeline-block').count(),2);
+  assert.equal(await page.locator('#timelineTracks .timeline-track[data-kind="base"]').first().locator('.timeline-block').count(),2);
+  await page.locator('#studioSilences > summary').click();
   await page.locator('#silenceResults details').nth(1).locator('summary').click();await page.locator('#silenceRemoved button').first().click();
   assert.equal(await page.locator('#timelineResultVideo').isVisible(),false);
-  await page.locator('#timelineUndo').click();assert.equal(await page.locator('#timelineTracks .timeline-track').first().locator('.timeline-block').count(),2);
+  await page.locator('#timelineUndo').click();assert.equal(await page.locator('#timelineTracks .timeline-track[data-kind="base"]').first().locator('.timeline-block').count(),2);
   await page.locator('#silenceRestoreAll').click();await page.locator('#silenceRefresh').click();await page.waitForFunction(()=>!document.getElementById('timelineExport').disabled);
   assert.equal(requests.filter(x=>x.kind==='silence').at(-1).data.preview_only,true);
   await page.locator('#timelineExport').click();await page.locator('#clipEditOutput').waitFor({state:'visible'});
   assert.deepEqual(lastRender().timeline.segments,[{start:.25,end:2.75}]);
   await page.locator('#clipEditAgain').click();await page.locator('#timelineTemplates').click();await page.locator('#createTimelineTemplate').click();
-  assert.equal(await page.locator('#timelineTracks .timeline-track').count(),2);assert.equal(await page.locator('.timeline-block.text').count(),0);
+  assert.equal(await page.locator('#timelineTracks .timeline-track').count(),3);assert.equal(await page.locator('.timeline-block.text').count(),0);
   await page.locator('#timelineAddText').click();await page.locator('#timelineText').fill('Título reutilizable');await page.locator('#timelineText').press('Tab');
-  await page.locator('#timelineImageLibrary').selectOption('f23b23f0e6c24a7ba55e7ac2f0e01e4a');await page.locator('#timelineAddSavedImage').click();
+  await page.locator('#studioLibrary').getByRole('button',{name:/^Añadir KICK/}).click();
   await page.locator('#timelineStylePanel summary').click();await page.locator('#flowAspect').selectOption('vertical');
-  await page.locator('#timelineTemplateName').fill('Plantilla de prueba');await page.locator('#saveTimelineTemplate').click();
+  await page.locator('#studioSave > summary').click();await page.locator('#timelineTemplateName').fill('Plantilla de prueba');await page.locator('#saveTimelineTemplate').click();
   await page.waitForFunction(()=>document.getElementById('timelineTemplateStatus').textContent.includes('guardada'));
   let library=await page.evaluate(()=>api('/editing/library'));let saved=library.templates.find(x=>x.name==='Plantilla de prueba');assert.ok(saved);assert.equal(saved.composition.layers.length,2);
   assert.equal(saved.composition.layers[0].start,0);assert.equal(saved.composition.layers[0].end,1);assert.equal(saved.settings.remove_silence,true);
@@ -76,7 +77,7 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),asse
   assert.equal(saved.composition.layers[0].text,'Título actualizado');assert.equal(saved.settings.aspect,'square');
   await page.locator('#timelineTemplates').click();await page.locator('#clipEditBack').click();await setTrim(1,2.75);await page.locator('#clipEditNext').click();
   await card('Plantilla de prueba').locator('.template-card').click();await page.locator('#clipEditRender').click();await page.locator('#timelineResultVideo').waitFor({state:'visible'});
-  assert.equal(lastRender().start,1);assert.equal(lastRender().timeline.layers.length,2);assert.equal(lastRender().timeline.layers[0].start,1);assert.equal(lastRender().timeline.layers[0].end,2.75);assert.equal(lastRender().overrides.aspect,'square');
+  assert.equal(lastRender().start,1);assert.equal(lastRender().timeline.layers.length,2);assert.equal(lastRender().timeline.layers[0].start,0);assert.ok(Math.abs(lastRender().timeline.layers[0].end-1.05)<.001);assert.equal(lastRender().overrides.aspect,'square');
   await page.locator('#clipEditClose').click();await open();await page.locator('#resumeTimelineDraft').waitFor({state:'visible'});await page.locator('#resumeTimelineDraft').click();await page.locator('#manualTimeline').waitFor({state:'visible'});
   assert.equal(await page.locator('.timeline-block.text').count(),1);assert.equal(await page.locator('#clipTrimStartInput').inputValue(),'1.00');
   // A failed resumed analysis must stop even when the draft has an older valid receipt.

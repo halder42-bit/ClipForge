@@ -1,4 +1,4 @@
-# ClipForge 0.15.0
+# ClipForge 0.16.0
 
 Estudio privado de un solo usuario para convertir streams en clips y editar cada resultado. Interfaz HTML/CSS/JavaScript y motor Python con FFmpeg, Faster Whisper y yt-dlp. No incluye cuentas multiusuario ni base de datos SQL: guarda videos y JSON en volúmenes Docker.
 
@@ -30,7 +30,7 @@ La selección analiza **lo dicho**, no gestos, risas no transcritas, acciones vi
 Al pulsar **Editar** se abre el recorte. Define el inicio y el final con los marcadores o los campos de segundos y pulsa **Siguiente**. La segunda pantalla muestra todas las plantillas en tarjetas y separa **Elegir**, **Crear**, **Editar** y **Eliminar**.
 
 - **Elegir**: selecciona una tarjeta y aplica la plantilla. Primero se analizan y cortan las pausas; después se genera el video con el estilo y las capas guardadas. El resultado abre en la timeline, conservando los segmentos editables y restaurables.
-- **Crear**: abre únicamente el tramo seleccionado, sin capas ni subtítulos añadidos. Configura formato/subtítulos, añade texto o imágenes, escribe un nombre y guarda. La miniatura se captura de la vista actual.
+- **Crear**: abre únicamente el tramo seleccionado, sin capas ni subtítulos añadidos. Configura formato/subtítulos y añade texto, imágenes, objetos, videos superpuestos o música. Escribe un nombre y guarda. La miniatura se captura de la vista actual.
 - **Editar**: abre una plantilla en la timeline. Las personales se actualizan sin cambiar su identificador; las incluidas se editan como una copia. Si otra ventana cambió la plantilla, el servidor avisa antes de sobrescribirla.
 - **Eliminar**: pide confirmación y elimina solo la receta personal. Conserva las imágenes y los videos exportados.
 
@@ -38,17 +38,31 @@ Las capas se guardan con tiempos proporcionales al tramo y se adaptan al aplicar
 
 **Clips Fuego Sencillos** conserva el video completo en 9:16, elimina pausas, genera subtítulos blancos en MAYÚSCULAS de hasta dos palabras y coloca el logo KICK FuegoB23 debajo. Tras modificar cortes, capas o estilo, la vista vuelve al modo de ajuste. **Actualizar resultado** genera el MP4 con todas las instrucciones para revisarlo; si no haces cambios después, **Exportar** reutiliza ese mismo resultado. El botón **Retomar mi borrador guardado** recupera el recorte y la composición al abrir el clip.
 
-Esta entrega usa las pistas de video, audio original, texto e imagen existentes. El editor a pantalla completa, la música y los demás tipos de pistas corresponden a la fase 3.
+### Editor de pantalla completa
+
+El editor ocupa el navegador: recursos a la izquierda, vista previa al centro, ajustes a la derecha y pistas abajo. La timeline muestra el tiempo final sin huecos; los recortes de cada bloque conservan el reloj del original. El video principal mantiene su audio vinculado.
+
+- Arrastra bloques para mover capas o cambiar el orden del video principal. Los bordes recortan su duración. Selecciona un bloque para ajustar posición, tamaño, opacidad, volumen o inicio dentro de un recurso.
+- Divide en el cabezal, duplica y elimina. Arrastra el cabezal o pulsa la regla para buscar. El zoom y Ajustar cambian cuánto tiempo se ve; Magnetismo alinea bordes y cabezal.
+- Atajos: Espacio reproduce/pausa; Ctrl+Z deshace; Ctrl+Y o Ctrl+Mayús+Z rehace; Ctrl+B divide; Ctrl+D duplica; Supr elimina. Al escribir en un campo los atajos del editor se suspenden.
+- Importa imágenes PNG/JPG/WebP, video (máximo 200 MB) o audio (50 MB). Audio y video admiten hasta 10 minutos y se preparan localmente para el navegador. La barra muestra subida y preparación. Los recursos quedan guardados y se arrastran a las pistas.
+- Añade rectángulos, recuadros redondeados y elipses. Arrastra la capa en la vista previa y usa su esquina inferior derecha para cambiar tamaño.
+- Eliminar en la biblioteca pide confirmación. Una plantilla o edición activa que use el recurso bloquea su borrado con una explicación. Retira primero el recurso de la composición actual. Los MP4 exportados permanecen disponibles.
+- CC · Editar subtítulos convierte los subtítulos del último resultado en bloques estáticos editables, previa confirmación. Permite corregir texto y tiempos y deshacer la conversión. Al guardar una plantilla se conserva el estilo automático, no las palabras específicas del clip.
+
+Las plantillas nuevas guardan la composición v2, incluyendo pistas y volumen original. Las capas se adaptan proporcionalmente al nuevo video; el audio/video importado se recorta a la duración disponible, sin repetirlo automáticamente. Límites: 500 segmentos de video principal, 50 capas adicionales, 500 bloques de subtítulos, 10 minutos de salida.
+
+La vista de ajuste reproduce la composición y sus medios. Actualizar resultado permite comprobar en el MP4 los estilos automáticos y subtítulos exactos antes de exportar. No incluye fotogramas clave, efectos de transición visual ni separación del audio original en una pista independiente.
 
 ### Cortar silencios antes de editar
 
 Al aplicar cualquier plantilla comienza el análisis local de pausas. En una composición nueva también puedes usar **Analizar y cortar pausas**. Configura el umbral (−35 dB de inicio), la pausa mínima (0,35 s) y el respiro antes/después de la voz (100 ms). VAD y FFmpeg miden el audio, y las palabras de Whisper ayudan a proteger el habla. El análisis y la transcripción permanecen locales.
 
-La barra bajo el botón informa de preparación, detección, transcripción y generación de la comparación. Revisa **Antes → Después** y sus duraciones. Cada tramo conservado aparece como un bloque; selecciona uno y ajusta inicio/final. La pista **PAUSAS** y el listado permiten restaurar una pausa o todas. Después de modificar cortes, pulsa **Actualizar vista previa con mis cortes** para escuchar la nueva unión.
+La barra bajo el botón informa de preparación, detección, transcripción y generación de la comparación. Revisa **Antes → Después** y sus duraciones. Cada tramo conservado aparece como un bloque; selecciona uno y ajusta inicio/final. La pista **PAUSAS** y el apartado **Pausas · analizar y restaurar** permiten restaurar una pausa o todas. Después de modificar cortes, pulsa **Actualizar vista previa con mis cortes** para escuchar la nueva unión.
 
 El audio usa crossfades de 20 ms sin acortar su reloj respecto al video. Al exportar se respetan los segmentos revisados, incluidas las pausas restauradas; no se detectan/cortan por segunda vez. Las palabras ya calculadas se reutilizan para los subtítulos y para cambiar la sensibilidad. Las vistas previas de silencios muestran el recorte; el estilo y las capas se añaden en la exportación. Los errores detienen el análisis y muestran el detalle, sin reemplazar tus segmentos.
 
-El flujo de recorte/plantillas está implementado. El editor a pantalla completa y la optimización de proveedores continúan por fases después de confirmar esta entrega. Plan y diagnóstico: [docs/fases-editor.md](docs/fases-editor.md).
+Las fases 1–3 están implementadas. La ampliación de la biblioteca de plantillas y la optimización de proveedores siguen pendientes de confirmación. Plan y diagnóstico: [docs/fases-editor.md](docs/fases-editor.md).
 
 ## Proveedores y consumo
 
@@ -83,11 +97,16 @@ python -m compileall -q server
 python -m unittest discover -s server -v
 node --check dist/app.js
 node --check dist/editing.js
+node --check dist/studio.js
+node --check dist/timeline-model.js
 node --check dist/storage.js
 node test_frontend.cjs
 node test_editing_frontend.cjs
 node test_storage_frontend.cjs
+node test_timeline_model.cjs
 ```
+
+Navegador real, después de instalar Playwright y Chromium: `node test_editor_browser.cjs` y `node test_studio_browser.cjs`. Ambos usan un motor aislado y guardan capturas en `test-artifacts/`. La importación y reproducción de medios son reales; los trabajos de análisis/render del navegador usan respuestas controladas. `server/test_studio.py` comprueba la exportación real con FFmpeg, muestras de audio, píxeles, orden de capas y sincronía de segmentos reordenados.
 
 Requieren FFmpeg, DejaVu, Python y dependencias de transporte de `server/requirements.txt`. Las pruebas usan APIs/transcripciones simuladas y medios sintéticos; no sustituyen validar tus claves, enlaces y videos reales. Hay una diferencia preexistente en `test_z_export_pads_delayed_video_start` con FFmpeg 7.1.5: el inicio de la pista de video no satisface el relleno esperado; las cuatro pruebas de eventos A/V pasan. CI usa Ubuntu 24.04/FFmpeg 6.1.1. 0.9.0 separa las modalidades de edición y añade controles de título, subtítulos y tamaño de logo. 0.8.2 permite eliminar skills y plantillas personales con confirmación. 0.8.1 corrige la lectura de recetas Markdown descriptivas y muestra progreso durante la importación. 0.8.0 amplía el render de ediciones individuales; no modifica el exportador de clips del análisis.
 

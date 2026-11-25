@@ -1,6 +1,6 @@
 # Actualizar y recuperar ClipForge en Windows
 
-Versión vigente: **0.15.0**. Ejecuta todo en la carpeta ORIGINAL del proyecto, donde están `.env` y `compose.yaml`, con Docker Desktop abierto. Conserva el mismo nombre de proyecto Compose y los mismos volúmenes. Espera a que terminen análisis, importaciones y ediciones.
+Versión vigente: **0.16.0**. Ejecuta todo en la carpeta ORIGINAL del proyecto, donde están `.env` y `compose.yaml`, con Docker Desktop abierto. Conserva el mismo nombre de proyecto Compose y los mismos volúmenes. Espera a que terminen análisis, importaciones y ediciones.
 
 ## Actualizar
 
@@ -12,7 +12,7 @@ docker compose up -d --build
 docker compose ps
 ```
 
-Si hay cambios locales, consérvalos antes de cambiar de rama; no uses reset/clean para descartarlos. Si tienes el hook instalado con `instalar-git-pull-auto.ps1`, un pull con cambios ya reconstruye Docker. La reconstrucción manual también sirve si el hook no está instalado o el pull no trajo cambios. Abre http://localhost:8000 y pulsa Ctrl+F5: interfaz y motor deben mostrar 0.15.0.
+Si hay cambios locales, consérvalos antes de cambiar de rama; no uses reset/clean para descartarlos. Si tienes el hook instalado con `instalar-git-pull-auto.ps1`, un pull con cambios ya reconstruye Docker. La reconstrucción manual también sirve si el hook no está instalado o el pull no trajo cambios. Abre http://localhost:8000 y pulsa Ctrl+F5: interfaz y motor deben mostrar 0.16.0.
 
 `actualizar.bat` reconstruye el código ya descargado, conserva `.env` y muestra la versión desde VERSION. No descarga cambios Git ni agrega claves/orígenes a tu configuración. Si cambias `.env`, aplica `docker compose up -d --force-recreate`. No uses `docker compose down -v`.
 
@@ -33,17 +33,17 @@ if ($clipBackupResult -ne 0) { throw 'El respaldo no terminó; no borres conteni
 
 Necesitas espacio suficiente. Comprueba que el archivo existe y puede listarse con `tar -tzf` antes de depender de él. Contiene material privado; no lo subas a GitHub. La caché de modelos no se incluye porque se puede descargar de nuevo. Estos comandos requieren validación en tu instalación Windows/Docker.
 
-## Volver a la versión anterior (0.14.0)
+## Volver a la versión anterior (0.15.0)
 
 Con los trabajos terminados y tus cambios locales conservados:
 
 ```powershell
 git fetch origin --tags
-git switch --detach v0.14.0
+git switch --detach v0.15.0
 docker compose up -d --build
 ```
 
-Esto conserva los volúmenes. Las plantillas con capas guardadas desde 0.15.0 requieren 0.15.0 para aplicar esas capas; 0.14.0 solo interpreta sus ajustes. No guardes cambios a esas plantillas desde una versión anterior. Las ediciones MP4 ya exportadas permanecen disponibles.
+Esto conserva los volúmenes. Las composiciones v2 con audio, video superpuesto, objetos y subtítulos editables requieren 0.16.0. La versión 0.15.0 conserva sus capacidades anteriores de texto e imágenes. No guardes cambios a esas plantillas desde una versión anterior. Las ediciones MP4 ya exportadas permanecen disponibles.
 
 ## Recuperación histórica del código 0.7.0
 

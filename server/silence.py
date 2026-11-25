@@ -98,6 +98,8 @@ def cut_graph(segments, audio=True, preview=False):
     consumes precisely those handles: audio, video, captions and layers keep the
     same output clock even after hundreds of cuts. Continuous splits need no fade.
     """
+    if any(segments[i+1][0] < b-1e-6 for i, (_, b) in enumerate(segments[:-1])):
+        return sequence_graph(segments, audio, preview)
     fades = [min(CROSSFADE_SECONDS, max(0, segments[i + 1][0] - b))
              for i, (_, b) in enumerate(segments[:-1])]
     # Preserve the source clock between cuts. Resetting each video's STARTPTS
@@ -126,5 +128,37 @@ def cut_graph(segments, audio=True, preview=False):
                     if fade > 1e-6 else 'concat=n=2:v=0:a=1')
             filters.append(f'[{previous}][a{i}]{join}[join{i}]')
             previous = f'join{i}'
+        filters.append(f'[{previous}]apad,atrim=duration={duration:.6f}[a]')
+    return ';'.join(filters)
+
+def sequence_graph(segments, audio=True, preview=False):
+    """Reordered/duplicated segments need independent video inputs, not select()."""
+    filters, outputs, corrections = [], [], []
+    frame_offset=0
+    duration = sum(b-a for a,b in segments)
+    for i,(a,b) in enumerate(segments):
+        length=b-a
+        frames=max(1,math.ceil(length*60-1e-7))
+        corrections.append(f'+({length-frames/60:.9f})*clip((N-{frame_offset})/{frames},0,1)')
+        frame_offset+=frames
+        filters.append(f'[0:v]trim=start={a:.6f}:end={b:.6f},setpts=PTS-STARTPTS,'
+                       f'fps=60,tpad=stop_mode=clone:stop_duration={length:.6f},trim=end_frame={frames},'
+                       + ("scale=w='min(640,iw)':h=-2," if preview else '') + f'setsar=1[v{i}]')
+        outputs.append(f'[v{i}]')
+        if audio:
+            left=CROSSFADE_SECONDS/2 if i else 0
+            right=CROSSFADE_SECONDS/2 if i<len(segments)-1 else 0
+            filters.append(f'[0:a]atrim=start={a:.6f}:end={b:.6f},asetpts=PTS-STARTPTS,aresample=48000,'
+                           f'adelay={round(left*1000)}:all=1,apad,atrim=duration={length+left+right:.6f}[a{i}]')
+    # Correct frame rounding on one global clock, so hundreds of reordered cuts
+    # do not accumulate a frame of drift at every boundary.
+    clock='N/60'+''.join(corrections)
+    filters.append(''.join(outputs)+f"concat=n={len(segments)}:v=1:a=0,settb=AVTB,setpts='({clock})/TB',"
+                   f'fps=60:start_time=0,tpad=stop_mode=clone:stop_duration={duration:.6f},trim=duration={duration:.6f}[v]')
+    if audio:
+        previous='a0'
+        for i in range(1,len(segments)):
+            filters.append(f'[{previous}][a{i}]acrossfade=d={CROSSFADE_SECONDS}:c1=tri:c2=tri[join{i}]')
+            previous=f'join{i}'
         filters.append(f'[{previous}]apad,atrim=duration={duration:.6f}[a]')
     return ';'.join(filters)
