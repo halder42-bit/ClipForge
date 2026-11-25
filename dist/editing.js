@@ -113,7 +113,7 @@
     try{
       pendingPreparation=true;saveTimelineDraft();
       if(pendingRender){await waitPreparedRender(pendingRender.id,mine,pendingRender.fingerprint);return;}
-      if(silencePendingId){await resumeSilences();if(mine!==epoch)return;if(silencePendingId)throw Error('No se pudo consultar el análisis pendiente.');}
+      if(silencePendingId){const ok=await resumeSilences();if(mine!==epoch)return;if(!ok)throw Error(E('silenceError').textContent||'No se completó el análisis pendiente.');}
       if((timelineTemplate||silenceState)&&!sameSilenceSettings()){
         preparationStatus('1/2 · Cortando pausas con análisis local…',0);
         const ok=await analyzeSilences();if(mine!==epoch)return;
@@ -358,10 +358,10 @@
     }finally{if(mine===epoch){setSilenceBusy(false);updateSilenceSummary();}}
   }
   async function resumeSilences(){
-    if(!silencePendingId||silenceBusy)return;
+    if(!silencePendingId||silenceBusy)return false;
     const mine=epoch;
-    try{setSilenceBusy(true);E('silenceError').textContent='';show('silenceResume',false);await watchSilences(silencePendingId,mine,null);}
-    catch(e){if(mine===epoch){E('silenceError').textContent=e.message||String(e);show('silenceResume',!!silencePendingId);}}
+    try{setSilenceBusy(true);E('silenceError').textContent='';show('silenceResume',false);return await watchSilences(silencePendingId,mine,null);}
+    catch(e){if(mine===epoch){E('silenceError').textContent=e.message||String(e);show('silenceResume',!!silencePendingId);}return false;}
     finally{if(mine===epoch){setSilenceBusy(false);updateSilenceSummary();}}
   }
   function loadSilenceComparison(){

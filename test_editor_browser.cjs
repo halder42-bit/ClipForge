@@ -79,6 +79,14 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),asse
   assert.equal(lastRender().start,1);assert.equal(lastRender().timeline.layers.length,2);assert.equal(lastRender().timeline.layers[0].start,1);assert.equal(lastRender().timeline.layers[0].end,2.75);assert.equal(lastRender().overrides.aspect,'square');
   await page.locator('#clipEditClose').click();await open();await page.locator('#resumeTimelineDraft').waitFor({state:'visible'});await page.locator('#resumeTimelineDraft').click();await page.locator('#manualTimeline').waitFor({state:'visible'});
   assert.equal(await page.locator('.timeline-block.text').count(),1);assert.equal(await page.locator('#clipTrimStartInput').inputValue(),'1.00');
+  // A failed resumed analysis must stop even when the draft has an older valid receipt.
+  await page.locator('#clipEditClose').click();const pendingId=(++seq).toString(16).padStart(32,'0'),requestCount=requests.length;
+  tasks.set(pendingId,{id:pendingId,status:'failed',message:'Falló el análisis pendiente: FFmpeg interrumpido'});
+  await page.evaluate(id=>{const key='clipforge-timeline-v1:'+'a'.repeat(32)+':clip-001.mp4',draft=JSON.parse(localStorage.getItem(key));draft.silence_pending=id;draft.flow.preparing=true;localStorage.setItem(key,JSON.stringify(draft));},pendingId);
+  await open();await page.locator('#resumeTimelineDraft').waitFor({state:'visible'});await page.locator('#resumeTimelineDraft').click();
+  await page.waitForFunction(()=>document.getElementById('templatePreparationError').textContent.includes('FFmpeg interrumpido'));
+  assert.equal(requests.length,requestCount,'Resuming a failed analysis must not reuse old cuts or silently start another task');
+  assert.equal(await page.locator('#manualTimeline').isVisible(),false);await page.locator('#templatePreparationBack').click();
   await page.locator('#timelineTemplates').click();await page.locator('#removeTemplates').click();acceptDialog=false;await card('Plantilla de prueba').getByRole('button',{name:'Eliminar plantilla',exact:false}).click();assert.equal(await card('Plantilla de prueba').count(),1);
   acceptDialog=true;await card('Plantilla de prueba').getByRole('button',{name:'Eliminar plantilla',exact:false}).click();await card('Plantilla de prueba').waitFor({state:'detached'});
   assert.equal((await page.evaluate(()=>api('/editing/library'))).templates.filter(x=>!x.builtin).length,0);
