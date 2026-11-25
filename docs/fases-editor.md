@@ -1,7 +1,7 @@
 # Mejora del editor por fases
 
 Base revisada: 0.13.0, commit 4a289b898f4a888511b1f544e9c2860cf9a2ef46.
-La entrega 0.14.0 implementó la fase 1; la 0.15.0 implementa la fase 2 autorizada por el usuario. Esperar la confirmación del
+La entrega 0.14.0 implementó la fase 1; la 0.15.0 implementó la fase 2; la 0.16.0 incorpora la fase 3 autorizada por el usuario. Esperar la confirmación del
 usuario al final de cada fase antes de iniciar la siguiente.
 
 ## Diagnóstico del código anterior
@@ -138,3 +138,44 @@ Crear plantilla comienza con un segmento del tramo elegido, sin capas añadidas 
 9. Probar un tramo sin voz: mostrar el error y permitir regresar a Plantillas, sin avanzar automáticamente a un render sin cortes.
 
 La fase 3 (editor a pantalla completa y pistas adicionales), la fase 4 (biblioteca gráfica ampliada) y la fase 5 (proveedores) quedan pendientes de confirmación.
+
+## Fase 3 — 0.16.0
+
+El editor ocupa toda la ventana y mantiene visibles las pistas. Las capas usan segundos de la edición final; cada bloque de video conserva inicio/final del original. Los segmentos pueden dividirse, reordenarse y duplicarse, con audio vinculado y uniones de 20 ms. La restauración de pausas es accesible tanto desde su pista como desde el inspector.
+
+Los recursos se suben al motor, se validan y se convierten a MP4/AAC locales. No se usan servicios de IA ni se envía video a proveedores. Los recursos listos tienen enlaces firmados para reproducirse. El render conserva una copia de los recursos que usa; una plantilla referenciada impide eliminar su medio.
+
+### Archivos de la fase 3
+
+| Archivo | Cambio |
+| --- | --- |
+| dist/studio.js, dist/studio.css | Área de trabajo, pistas, importación, inspector, preview, arrastres, atajos y biblioteca |
+| dist/timeline-model.js | Reloj final, mapa al original, conversión de capas, snap, recorte y división |
+| dist/editing.js, dist/index.html, dist/app.js | Integración con fases 1–2, borradores, plantillas, exportación y versión |
+| server/media_library.py | Subida acotada, conversión, persistencia, URLs firmadas y borrado protegido |
+| server/timeline_render.py | Composición de video/imagen/texto/formas/subtítulos y mezcla de audio |
+| server/template_composition.py | Validación v1/v2, segmentos reordenados, tiempos y recursos |
+| server/editing.py, server/app.py, server/silence.py | API, snapshots, salida de subtítulos, medios y reloj sincronizado |
+| server/test_studio.py, test_timeline_model.cjs | Pruebas reales de importación/render/mezcla/sincronía y operaciones de timeline |
+| test_studio_browser.cjs, test_editor_browser.cjs | Navegador real para las fases 2–3; interacciones y recuperación |
+| .github/workflows/tests.yml | Incluye las comprobaciones nuevas y conserva las existentes |
+| VERSION, README.md, CHANGELOG.md, ACTUALIZAR-WINDOWS.md, docs/estado-proyecto.md, docs/fases-editor.md | Entrega 0.16.0, uso, límites, rollback y aceptación |
+
+### Pruebas de aceptación de la fase 3
+
+1. Abrir Editar → recortar → aplicar Clips Fuego Sencillos. Verificar silencios, logo y subtítulos en el resultado; abrir la timeline a pantalla completa.
+2. Reproducir con Espacio y mover el cabezal. La regla muestra la duración final; las pausas cortadas no dejan huecos.
+3. Dividir un segmento, duplicarlo y arrastrarlo a otra posición. Exportar y comprobar orden, duración y sincronía de voz.
+4. Restaurar una pausa desde PAUSAS. Deshacer/rehacer con botones y Ctrl+Z/Ctrl+Y; actualizar la comparación y el resultado.
+5. Importar música, video e imagen desde el equipo. Revisar la barra de carga; arrastrar cada recurso a una pista.
+6. Recortar bordes, mover una capa, cambiar su duración y volumen, arrastrarla en la vista previa y modificar su tamaño. La exportación debe coincidir.
+7. Añadir y mover una forma y un título. Probar zoom y magnetismo entre límites.
+8. Convertir subtítulos desde un resultado generado, corregir una palabra y desplazar un bloque. La conversión estática es opcional y se puede deshacer.
+9. Guardar una plantilla con audio/video/imagen/objeto. Abrir otro clip y aplicarla; verificar duraciones proporcionales y límite de duración del recurso.
+10. Eliminar un recurso sin referencias, con confirmación. Intentar borrar uno usado por una plantilla: debe indicar cuál lo utiliza.
+11. Cerrar/reabrir y Retomar borrador. Recuperar orden de video, capas, volumen y subtítulos corregidos.
+12. Reducir el ancho de la ventana. Los paneles pueden desplazarse internamente y la timeline conserva sus controles.
+
+Los atajos no actúan mientras se escribe en campos. La voz original continúa unida al video. La conversión a subtítulos editables produce bloques estáticos; las animaciones automáticas se conservan si no se convierte, y al guardar una plantilla se reutiliza su estilo. No se incluyen fotogramas clave ni efectos de transición visual. La aceptación de sincronía y cortes debe realizarse también con un stream real del usuario.
+
+Esperar confirmación antes de comenzar la fase 4.

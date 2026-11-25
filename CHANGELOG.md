@@ -1,5 +1,16 @@
 # Historial de versiones
 
+## 0.16.0 — Fase 3: editor a pantalla completa
+
+- Distribución de recursos, vista previa, inspector y timeline permanente según la referencia.
+- Reloj final sin huecos; arrastre, recorte, división, duplicado, eliminación y reordenación de video con audio vinculado.
+- Zoom, cabezal arrastrable, magnetismo y atajos con deshacer/rehacer.
+- Importación local y biblioteca persistente de audio/video, mezcla con volumen, superposición y objetos; eliminación confirmada con control de referencias.
+- Conversión opcional de subtítulos a bloques estáticos editables; el estilo automático sigue disponible y se conserva en las plantillas.
+- Composición v2 compatible con recetas anteriores; guarda pistas, recursos, volumen y duraciones proporcionales.
+- Exportación FFmpeg y reproducción usan el mismo reloj; pruebas de mezcla, colores, importación, autorizaciones, borrado y sincronía tras reordenar.
+- Se conservan silencios, restauración, comparación, flujo de plantillas y versiones previas. Fases 4 y 5 pendientes de confirmación.
+
 ## 0.15.0 — Fase 2: recorte, plantillas y revisión
 
 - Abre Editar en el recorte y conserva sus límites durante todo el flujo.

@@ -28,6 +28,8 @@ jobs:
         run: |
           node --check dist/app.js
           node --check dist/editing.js
+          node --check dist/studio.js
+          node --check dist/timeline-model.js
           node --check dist/storage.js
           node --check dist/theme.js
       - name: Install engine dependencies including the local voice detector
@@ -39,6 +41,7 @@ jobs:
           node test_frontend.cjs
           node test_editing_frontend.cjs
           node test_storage_frontend.cjs
+          node test_timeline_model.cjs
 
       - name: Install browser test dependencies
         run: |
@@ -46,6 +49,8 @@ jobs:
           npx playwright install --with-deps chromium
       - name: Check editor in a real browser
         run: node test_editor_browser.cjs
+      - name: Check full-window studio in a real browser
+        run: node test_studio_browser.cjs
       - name: Save browser screenshots
         if: always()
         uses: actions/upload-artifact@v4

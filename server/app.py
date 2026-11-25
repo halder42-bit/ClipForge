@@ -155,12 +155,13 @@ class Handler(BaseHTTPRequestHandler):
         m=re.fullmatch(r'/jobs/([a-f0-9]{32})/files/(clip-\d+\.mp4|clip-\d+\.jpg|clips\.zip)',path)
         pm=re.fullmatch(r'/previews/([a-f0-9]{32})/files/preview\.mp4',path)
         em=re.fullmatch(r'/editing/files/([a-f0-9]{32})/output\.mp4',path)
-        if m or pm or em:
+        mm=re.fullmatch(r'/editing/media-files/([a-f0-9]{32})/(source\.mp4|source\.m4a)',path)
+        if m or pm or em or mm:
             try:
                 exp=int(q.get('expires',['0'])[0]); signature=q.get('signature',[''])[0]
                 valid=hmac.new(TOKEN.encode(),f'{path}:{exp}'.encode(),hashlib.sha256).hexdigest()
                 if exp<time.time() or not hmac.compare_digest(signature,valid): return self.reply({'error':'Enlace caducado.'},403)
-                file=(EDITING.home/'tasks'/em[1]/'output.mp4') if em else (PREVIEW_ROOT/pm[1]/'preview.mp4') if pm else (ROOT/m[1]/m[2])
+                file=(EDITING.media.home/mm[1]/mm[2]) if mm else (EDITING.home/'tasks'/em[1]/'output.mp4') if em else (PREVIEW_ROOT/pm[1]/'preview.mp4') if pm else (ROOT/m[1]/m[2])
                 if not file.is_file(): return self.reply({'error':'Archivo no encontrado.'},404)
                 size=file.stat().st_size; begin=0; end=size-1; status=200
                 r=self.headers.get('Range','')
@@ -169,7 +170,7 @@ class Handler(BaseHTTPRequestHandler):
                     if not match: return self.reply({'error':'Rango inválido'},416)
                     begin=int(match[1]); end=min(int(match[2]) if match[2] else end,end); status=206
                     if begin>end: return self.reply({'error':'Rango inválido'},416)
-                self.send_response(status); self.cors(); self.send_header('Content-Type',{'.mp4':'video/mp4','.jpg':'image/jpeg','.zip':'application/zip'}[file.suffix])
+                self.send_response(status); self.cors(); self.send_header('Content-Type',{'.mp4':'video/mp4','.m4a':'audio/mp4','.jpg':'image/jpeg','.zip':'application/zip'}[file.suffix])
                 self.send_header('Accept-Ranges','bytes'); self.send_header('Content-Length',str(end-begin+1)); self.send_header('Cache-Control','private, no-store')
                 if status==206:self.send_header('Content-Range',f'bytes {begin}-{end}/{size}')
                 if q.get('download')==['1']:self.send_header('Content-Disposition',f'attachment; filename="{file.name}"')
@@ -182,9 +183,9 @@ class Handler(BaseHTTPRequestHandler):
                         self.wfile.write(chunk); remaining-=len(chunk)
                 return
             except (BrokenPipeError,ConnectionResetError): return
-        if path=='/' or path in ('/app.js','/theme.js','/editing.js','/storage.js','/style.css','/template-vertical.svg','/fuego-b23.png','/clipforge-source.zip'):
+        if path=='/' or path in ('/app.js','/studio.js','/timeline-model.js','/studio.css','/theme.js','/editing.js','/storage.js','/style.css','/template-vertical.svg','/fuego-b23.png','/clipforge-source.zip'):
             file=Path(__file__).parent.parent/'dist'/('index.html' if path=='/' else path[1:])
-            body=file.read_bytes(); self.send_response(200); self.send_header('Content-Type',{'/':'text/html','/app.js':'text/javascript','/theme.js':'text/javascript','/editing.js':'text/javascript','/storage.js':'text/javascript','/style.css':'text/css','/template-vertical.svg':'image/svg+xml','/fuego-b23.png':'image/png','/clipforge-source.zip':'application/zip'}[path]); self.send_header('Content-Length',str(len(body))); self.end_headers(); self.wfile.write(body); return
+            body=file.read_bytes(); self.send_response(200); self.send_header('Content-Type',{'/':'text/html','/app.js':'text/javascript','/studio.js':'text/javascript','/timeline-model.js':'text/javascript','/studio.css':'text/css','/theme.js':'text/javascript','/editing.js':'text/javascript','/storage.js':'text/javascript','/style.css':'text/css','/template-vertical.svg':'image/svg+xml','/fuego-b23.png':'image/png','/clipforge-source.zip':'application/zip'}[path]); self.send_header('Content-Length',str(len(body))); self.end_headers(); self.wfile.write(body); return
         if not self.authorized(): return
         if EDITING.handle(self,'GET',path,q):return
         if path=='/health':return self.reply({'ok':True,'version':VERSION,'individual_editing':True,'range_selection':True,'semantic':ai_ready(),'provider':ai_provider(),'fallback':','.join(provider_chain()[1:]) or None,'fallbacks':provider_chain()[1:],'url_import':True,'providers':{p:{'configured':provider_ready(p),'model':provider_model(p)} for p in DEFAULT_MODELS},'max_bytes':MAX_BYTES})

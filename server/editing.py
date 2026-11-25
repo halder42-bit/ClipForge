@@ -4,6 +4,8 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 import pipeline
 import template_composition
+import timeline_render
+from media_library import MediaLibrary
 from storage import orphan_report, clean_orphans
 from imports import run_bounded, ImportFailure
 from editing_tools import EXTRA_DEFAULTS, CAPTION_KEYS, extra_value, local_recipe, caption_recipe, geometry, content_bounds, keep_intervals, speech_gap_removals, filler_intervals, remap_cues
@@ -249,6 +251,7 @@ class Editor:
         self.root=root;self.lock=lock;self.pool=pool;self.token=token
         self.home=root/'editing';self.home.mkdir(exist_ok=True)
         for name in ('skills','templates','caption_styles','logos','tasks'):(self.home/name).mkdir(exist_ok=True)
+        self.media=MediaLibrary(self)
         for f in (self.home/'tasks').glob('*/state.json'):
             try:
                 state=json.loads(f.read_text())
@@ -298,6 +301,7 @@ class Editor:
                 self.save(folder,status='failed',message=pipeline.safe_detail(e)[:1000],progress=0)
             finally:
                 for name in ('source.mp4','cut.mp4','clean.mp4','timeline-cut.mp4','analysis.wav','output.part.mp4'):(folder/name).unlink(missing_ok=True)
+                for p in folder.glob('media-*'):p.unlink(missing_ok=True)
         self.pool.submit(work)
     def command(self,folder,args,timeout=3600,on_line=None):
         try:
@@ -533,17 +537,17 @@ class Editor:
             '-vf','scale=trunc(iw/2)*2:trunc(ih/2)*2','-af','aresample=async=1:first_pts=0','-c:v','libx264','-threads','2','-preset','veryfast','-crf','18','-pix_fmt','yuv420p','-c:a','aac',str(cut)])
         timeline=config.get('timeline') or {}
         segments=[(max(0,float(row['start'])-a),min(b-a,float(row['end'])-a)) for row in timeline.get('segments',[{'start':a,'end':b}])]
-        timeline_layers=[{**layer,'start':layer['start']-a,'end':layer['end']-a} for layer in timeline.get('layers',[])]
+        timeline_layers=[{**layer,'start':layer['start']-(0 if layer.get('timebase')=='output' else a),'end':layer['end']-(0 if layer.get('timebase')=='output' else a)} for layer in timeline.get('layers',[])]
         if not segments:raise ValueError('La línea de tiempo no contiene ningún tramo de video.')
         if len(segments)!=1 or segments[0]!=(0.0,length):
             update(progress=8,message='Aplicando los cortes de la línea de tiempo…')
             edited=folder/'timeline-cut.mp4'
             self.cut_segments(folder,cut,segments,edited,audio);cut=edited
-            timeline_layers=[{**layer,'ranges':remap_intervals([(layer['start'],layer['end'])],segments)} for layer in timeline_layers]
+            timeline_layers=[{**layer,'ranges':[(layer['start'],layer['end'])] if layer.get('timebase')=='output' else remap_intervals([(layer['start'],layer['end'])],segments)} for layer in timeline_layers]
             length=sum(y-x for x,y in segments)
         else:
             timeline_layers=[{**layer,'ranges':[(layer['start'],layer['end'])]} for layer in timeline_layers]
-        captions_enabled = settings['caption'] != 'none'
+        captions_enabled = settings['caption'] != 'none' and not any(layer['type']=='caption' for layer in timeline_layers)
         generate_captions = captions_enabled and not config.get('subtitles')
         requires_voice = generate_captions or settings['remove_fillers']
         if not audio and (requires_voice or settings['remove_silence']):
@@ -594,7 +598,8 @@ class Editor:
                 note+=f'La limpieza con muletillas acortó el tramo en {length-clean_length:.2f} s. '
             length=clean_length
         for layer in timeline_layers:
-            layer['ranges']=remap_intervals(layer.get('ranges',[(layer['start'],layer['end'])]),keeps)
+            if layer.get('timebase')=='output':layer['ranges']=[(max(0,layer['start']),min(length,layer['end']))] if layer['start']<length else []
+            else:layer['ranges']=remap_intervals(layer.get('ranges',[(layer['start'],layer['end'])]),keeps)
         sizes={'vertical':(1080,1920),'square':(1080,1080),'landscape':(1920,1080)}
         w,h=sizes.get(settings['aspect'],(video['width']//2*2,video['height']//2*2))
         factor=min(1,1920/max(w,h));w=max(2,int(w*factor)//2*2);h=max(2,int(h*factor)//2*2)
@@ -605,6 +610,12 @@ class Editor:
             vf,logo_y,logo_width,logo_height=below_video_layout(video['width'],video['height'],w,h,logo)
         else:
             vf=geometry(settings,video['width'],video['height'],w,h)
+        cy=settings['caption_y'] if settings['caption_y']!=84 else {'top':16,'center':50,'bottom':84}[settings['position']]
+        if caption_region:
+            top,bottom=caption_region;region=max(1,bottom-top)
+            inset=min(round(round(settings['font_size']*w/720)*.55+region*.035),max(0,region//2-1))
+            cy=round(min(bottom-inset,max(top+inset,top+region*cy/100)))/h*100
+        (folder/'captions.json').write_text(json.dumps({'cues':cues,'caption_y':cy},ensure_ascii=False),encoding='utf8')
         graph='[0:v]'+vf+'[framed]';last='framed'
         args=['ffmpeg','-nostdin','-v','error','-y','-i',str(cut)]
         input_index=1
@@ -625,30 +636,15 @@ class Editor:
             graph+=f";[{input_index}:v]format=rgba[titlecard];[{last}][titlecard]overlay=x={tx}:y={ty}:eof_action=repeat[titleboxed]"
             last='titleboxed'
             input_index+=1
-        for index,layer in enumerate(timeline_layers):
-            intervals=layer.get('ranges',[])
-            if not intervals:continue
-            enable='+'.join(f'between(t,{x:.4f},{y:.4f})' for x,y in intervals)
-            if layer['type']=='text':
-                overlay=folder/f'timeline-text-{index}.png';write_text_layer(overlay,layer,w,h)
-                args+=['-loop','1','-t',str(length),'-i',str(overlay)]
-                graph+=f";[{input_index}:v]format=rgba[textlayer{index}];[{last}][textlayer{index}]overlay=x=0:y=0:enable='{enable}':eof_action=repeat[timeline{index}]"
-            else:
-                overlay=self.logo_path(layer['image_id'])
-                if not overlay.is_file():raise ValueError('Una imagen de la línea de tiempo ya no está disponible.')
-                args+=['-loop','1','-t',str(length),'-i',str(overlay)]
-                overlay_width=max(2,round(w*layer['width']/100))
-                overlay_x=f'(W-w)*{layer["x"]/100}';overlay_y=f'(H-h)*{layer["y"]/100}'
-                graph+=f";[{input_index}:v]scale={overlay_width}:-1[imagelayer{index}];[{last}][imagelayer{index}]overlay=x={overlay_x}:y={overlay_y}:enable='{enable}':eof_action=repeat[timeline{index}]"
-            last=f'timeline{index}';input_index+=1
+        graph,last,input_index,mixed_audio=timeline_render.compose(self,folder,timeline_layers,w,h,length,args,graph,last,input_index,audio,settings['normalize'],timeline.get('audio_volume',100))
         if cues or settings['title']:
             ass=folder/'captions.ass';write_ass(ass,cues,settings,w,h,length,include_title=include_title,caption_region=caption_region)
             escaped=str(ass.resolve()).replace('\\','/').replace(':',r'\:').replace("'",r"\'")
             graph+=f";[{last}]ass='{escaped}'[captioned]";last='captioned'
         graph+=f";[{last}]fps={settings['fps']},format=yuv420p[out]"
-        args+=['-filter_complex_threads','1','-filter_complex',graph,'-map','[out]','-map','0:a:0?',
+        args+=['-filter_complex_threads','1','-filter_complex',graph,'-map','[out]','-map',mixed_audio or '0:a:0?',
               '-c:v','libx264','-threads','2','-preset','medium','-crf','18','-pix_fmt','yuv420p','-c:a','aac','-b:a','192k']
-        if audio:args+=['-af','loudnorm=I=-16:TP=-1.5:LRA=11,aresample=async=1:first_pts=0' if settings['normalize'] else 'aresample=async=1:first_pts=0']
+        if audio and not mixed_audio:args+=['-af','loudnorm=I=-16:TP=-1.5:LRA=11,aresample=async=1:first_pts=0' if settings['normalize'] else 'aresample=async=1:first_pts=0']
         update(progress=48,message=f"Exportando {w}×{h} · {settings['fps']} fps…",settings=settings,note=note,
                kept_intervals=segments if config.get('silence_analysis_id') else keeps)
         def progress(line):
@@ -665,10 +661,24 @@ class Editor:
         if not path.startswith('/editing/'):return False
         if not h.authorized():return True
         try:
+            if self.media.handle(h,method,path):return True
             if method=='GET' and path=='/editing/orphans':
                 with self.lock:h.reply(orphan_report(self))
                 return True
             logo=re.fullmatch(r'/editing/logos/([a-f0-9]{32})',path)
+            if method=='DELETE' and logo:
+                with self.lock:
+                    if logo[1]==BUILTIN_LOGO_ID:raise ValueError('La imagen incluida se conserva con la plantilla original.')
+                    reason=self.media.referenced(logo[1],image=True)
+                    if reason:raise ValueError(reason)
+                    self.logo_path(logo[1]).unlink(missing_ok=True)
+                    (self.home/'logos'/(logo[1]+'.json')).unlink(missing_ok=True)
+                h.reply({'ok':True});return True
+            captions=re.fullmatch(r'/editing/tasks/([a-f0-9]{32})/captions',path)
+            if method=='GET' and captions:
+                p=self.home/'tasks'/captions[1]/'captions.json'
+                if not p.is_file():raise ValueError('Actualiza el resultado con subtítulos antes de editarlos.')
+                value=json.loads(p.read_text());h.reply(value if isinstance(value,dict) else {'cues':value});return True
             if method=='GET' and logo:
                 p=self.logo_path(logo[1])
                 if not p.is_file():raise ValueError('Logo no encontrado.')
@@ -771,7 +781,7 @@ class Editor:
                 record['unsupported']=str(data.get('unsupported',''))[:2000]
                 if kind=='templates':
                     if 'composition' in data:
-                        record['composition']=template_composition.composition(data['composition'],lambda ident:self.logo_path(ident).is_file())
+                        record['composition']=template_composition.composition(data['composition'],lambda ident:self.logo_path(ident).is_file(),self.media.get)
                     if 'thumbnail' in data:record['thumbnail']=template_composition.thumbnail(data['thumbnail'])
                     ident=data.get('id')
                     if ident:
@@ -812,7 +822,7 @@ class Editor:
                 if not isinstance(supplied,dict) or any(key not in SILENCE_KEYS for key in supplied):
                     raise ValueError('Usa solo umbral, pausa mínima y respiro en el análisis de silencios.')
                 settings=style(supplied)
-                segments=validate_segments(data.get('segments',[{'start':a,'end':b}]),a,b)
+                segments=(template_composition.sequence if data.get('preview_only') and data.get('sequence') else validate_segments)(data.get('segments',[{'start':a,'end':b}]),a,b)
                 with self.lock:
                     jobpath=self.root/jid/'job.json';source=self.root/jid/clip
                     if not jobpath.is_file() or not source.is_file():raise ValueError('El clip original ya no está disponible.')
@@ -867,10 +877,17 @@ class Editor:
                 if subs:parse_subtitles(subs)
                 timeline=data.get('timeline') or {}
                 if not isinstance(timeline,dict):raise ValueError('Configuración de línea de tiempo inválida.')
-                segments=[{'start':x,'end':y} for x,y in validate_segments(timeline.get('segments',[{'start':a,'end':b}]),a,b)]
-                raw_layers=timeline.get('layers',template_composition.instantiate(template.get('composition'),a,b) if template else [])
-                layers=template_composition.layers(raw_layers,a,b,lambda ident:self.logo_path(ident).is_file())
-                timeline={'segments':segments,'layers':layers}
+                version=timeline.get('version',template.get('composition',{}).get('version',1) if template else 1)
+                if version not in (1,2):raise ValueError('Versión de timeline inválida.')
+                segments=[{'start':x,'end':y} for x,y in (template_composition.sequence if version==2 else validate_segments)(timeline.get('segments',[{'start':a,'end':b}]),a,b)]
+                length=sum(row['end']-row['start'] for row in segments)
+                raw_layers=timeline.get('layers',template_composition.instantiate(template.get('composition'),a,b,self.media.get) if template else [])
+                layers=template_composition.layers(raw_layers,0 if version==2 else a,length if version==2 else b,lambda ident:self.logo_path(ident).is_file(),self.media.get,version)
+                for layer in layers:
+                    if layer['type'] in ('audio','video') and layer['source_in']+layer['end']-layer['start']>self.media.get(layer['media_id'])['duration']+.05:
+                        raise ValueError('La duración de la capa supera el recurso importado.')
+                volume=template_composition.number(timeline.get('audio_volume',100),0,200,'Volumen original: 0 a 200.')
+                timeline={'version':version,'segments':segments,'layers':layers,'audio_volume':volume}
                 with self.lock:
                     jobpath=self.root/jid/'job.json'
                     if not jobpath.exists():raise ValueError('Stream no encontrado.')
@@ -890,6 +907,7 @@ class Editor:
                     try:
                         try:os.link(self.root/jid/clip,folder/'source.mp4')
                         except OSError:shutil.copyfile(self.root/jid/clip,folder/'source.mp4')
+                        self.media.snapshot(folder,layers)
                         if config.get('silence_analysis_id'):
                             shutil.copyfile(self.home/'tasks'/config['silence_analysis_id']/'speech.json',folder/'speech.json')
                     except Exception:

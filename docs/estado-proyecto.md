@@ -1,12 +1,20 @@
-# Estado de ClipForge — 0.15.0
+# Estado de ClipForge — 0.16.0
 
-Base de esta entrega: main 0.14.0, commit 18ae332c1ef8179cb4aeb78b76ed1228c9eab2b2.
+Base de esta entrega: main 0.15.0, commit 7abac0244dbf92f4bbbc383823c62d192a5b8e01.
+
+## Entrega 0.16.0 — Fase 3
+
+Autorizada por el usuario con «empieza la fase 3». Editor de navegador completo con biblioteca, preview, inspector y pistas inferiores. Video principal reordenable y duplicable con audio vinculado; capas independientes de video, audio, imágenes, texto, subtítulos estáticos y formas. Arrastre, bordes, división, duplicación, borrado, zoom, cabezal, snap e historial con atajos.
+
+Se usa el reloj de salida en las capas y se mantienen los tiempos originales de los segmentos. La restauración de pausas sigue disponible. La biblioteca de medios convierte localmente, valida límites, sirve URLs firmadas y protege recursos referenciados. Los renders toman una copia de sus recursos. Las composiciones v1 se convierten al abrir; v2 guarda tiempos proporcionales y volumen. Los subtítulos específicos del clip no se convierten en texto fijo de una plantilla.
+
+Validación prevista: regresión completa pertinente y navegador en GitHub Actions; el entorno de ejecución local no estaba disponible al implementar. No afirmar validación en el equipo Windows del usuario. Consultar los checks del commit entregado. La fase 4 no empieza hasta la confirmación del usuario.
 
 ## Entrega 0.15.0 — Fase 2
 
 El usuario autorizó la fase 2 después de la entrega 0.14.0. Editar abre recorte → biblioteca de tarjetas con acciones separadas → preparación de silencios y estilo → resultado en la timeline. Crear abre el tramo sin capas; guardar persiste ajustes, capas normalizadas y miniatura. Editar actualiza personales y copia incluidas; eliminar pide confirmación y no borra medios. Los borradores conservan recorte, composición y tareas pendientes. La exportación reutiliza un resultado revisado si la composición no cambió.
 
-Solo las fases 1 y 2 están implementadas. Esperar confirmación antes de iniciar la fase 3. El editor conserva su distribución actual y sus tipos de pistas; no se añadieron música ni overlays de video todavía.
+En la entrega 0.15.0 solo estaban implementadas las fases 1 y 2. La autorización posterior de la fase 3 se registra arriba.
 
 Validación: contrato de interfaz, API de creación/actualización/conflicto/eliminación de plantillas, instanciación proporcional y validación de capas/miniaturas; regresión de silencios y exportación; navegador para ambos recorridos, recuperación de borrador, detención ante error, confirmación de eliminación y diseño adaptable. Los trabajos de análisis/render del navegador usan respuestas controladas; las pruebas del motor usan FFmpeg real donde corresponde.
 
