@@ -1,12 +1,20 @@
-# Estado de ClipForge — 0.14.0
+# Estado de ClipForge — 0.15.0
 
-Base de esta entrega: main 0.13.0, commit 4a289b898f4a888511b1f544e9c2860cf9a2ef46.
+Base de esta entrega: main 0.14.0, commit 18ae332c1ef8179cb4aeb78b76ed1228c9eab2b2.
+
+## Entrega 0.15.0 — Fase 2
+
+El usuario autorizó la fase 2 después de la entrega 0.14.0. Editar abre recorte → biblioteca de tarjetas con acciones separadas → preparación de silencios y estilo → resultado en la timeline. Crear abre el tramo sin capas; guardar persiste ajustes, capas normalizadas y miniatura. Editar actualiza personales y copia incluidas; eliminar pide confirmación y no borra medios. Los borradores conservan recorte, composición y tareas pendientes. La exportación reutiliza un resultado revisado si la composición no cambió.
+
+Solo las fases 1 y 2 están implementadas. Esperar confirmación antes de iniciar la fase 3. El editor conserva su distribución actual y sus tipos de pistas; no se añadieron música ni overlays de video todavía.
+
+Validación: contrato de interfaz, API de creación/actualización/conflicto/eliminación de plantillas, instanciación proporcional y validación de capas/miniaturas; regresión de silencios y exportación; navegador para ambos recorridos, recuperación de borrador, detención ante error, confirmación de eliminación y diseño adaptable. Los trabajos de análisis/render del navegador usan respuestas controladas; las pruebas del motor usan FFmpeg real donde corresponde.
 
 ## Entrega 0.14.0 — Fase 1
 
 Análisis previo local de silencios con VAD, FFmpeg y palabras de Whisper. Controles de dB, pausa mínima y respiro; comparación MP4 de antes/después; segmentos visibles y restaurables. La exportación usa el plan revisado y crossfades de 20 ms con duración conservada. Los análisis y sus palabras se guardan por clip/rango y se limpian junto al contenido. Los errores muestran el diagnóstico y no sustituyen los segmentos existentes.
 
-El usuario exige confirmar cada fase antes de continuar. **Solo la fase 1 está implementada.** No cambiar el flujo ni la distribución general del editor hasta que el usuario confirme. El plan, diagnóstico y propuestas para proveedores están en [fases-editor.md](fases-editor.md).
+El usuario exige confirmar cada fase antes de continuar. **La fase 1 fue entregada y la fase 2 autorizada posteriormente.** La distribución general del editor cambia en la fase 3, tras confirmación. El plan, diagnóstico y propuestas para proveedores están en [fases-editor.md](fases-editor.md).
 
 Comprobaciones: pruebas de intervalos y palabras, FFmpeg real (chasquido, duración de audio/video tras 20 cortes), API asíncrona y autorización, caché, restauración/exportación sin reanálisis, error visible, VAD real con voz sintética y tono de fondo, y navegador para el flujo y diseño móvil. El test de API usa marcas de palabras controladas; no mide la precisión de Whisper sobre streams reales. La confirmación del usuario debe incluir uno de sus clips con pausas.
 

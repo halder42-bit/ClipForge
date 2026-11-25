@@ -3,6 +3,7 @@ import base64, hashlib, hmac, html, json, math, os, re, secrets, shutil, subproc
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 import pipeline
+import template_composition
 from storage import orphan_report, clean_orphans
 from imports import run_bounded, ImportFailure
 from editing_tools import EXTRA_DEFAULTS, CAPTION_KEYS, extra_value, local_recipe, caption_recipe, geometry, content_bounds, keep_intervals, speech_gap_removals, filler_intervals, remap_cues
@@ -768,6 +769,23 @@ class Editor:
                         record['reference_id']=ref
                 record['description']=str(data.get('description',''))[:2000]
                 record['unsupported']=str(data.get('unsupported',''))[:2000]
+                if kind=='templates':
+                    if 'composition' in data:
+                        record['composition']=template_composition.composition(data['composition'],lambda ident:self.logo_path(ident).is_file())
+                    if 'thumbnail' in data:record['thumbnail']=template_composition.thumbnail(data['thumbnail'])
+                    ident=data.get('id')
+                    if ident:
+                        if not isinstance(ident,str) or not re.fullmatch('[a-f0-9]{32}',ident):
+                            raise ValueError('Las plantillas incluidas se editan guardando una copia.')
+                        with self.lock:
+                            previous=self.item(kind,ident)
+                            if not previous:raise ValueError('La plantilla ya no existe. Guarda una copia nueva.')
+                            if data.get('expected_updated')!=previous.get('updated',previous.get('created')):
+                                raise ValueError('La plantilla cambió en otra ventana. Vuelve a abrirla antes de guardar.')
+                            item={**previous,**record,'id':ident,'updated':time.time()}
+                            target=self.home/kind/(ident+'.json');temporary=target.with_suffix('.tmp')
+                            temporary.write_text(json.dumps(item,ensure_ascii=False),encoding='utf8');temporary.replace(target)
+                        h.reply(item);return True
                 h.reply(self.store_item(kind,record),201);return True
             if path=='/editing/compile-skill':
                 instructions=str(data.get('instructions','')).strip()
@@ -850,23 +868,8 @@ class Editor:
                 timeline=data.get('timeline') or {}
                 if not isinstance(timeline,dict):raise ValueError('Configuración de línea de tiempo inválida.')
                 segments=[{'start':x,'end':y} for x,y in validate_segments(timeline.get('segments',[{'start':a,'end':b}]),a,b)]
-                raw_layers=timeline.get('layers') or []
-                if not isinstance(raw_layers,list) or len(raw_layers)>50:raise ValueError('La línea de tiempo admite hasta 50 capas de texto o imagen.')
-                layers=[]
-                for row in raw_layers:
-                    if not isinstance(row,dict) or row.get('type') not in ('text','image'):raise ValueError('Tipo de capa inválido.')
-                    start,end=float(row.get('start')),float(row.get('end'));x,y=float(row.get('x',50)),float(row.get('y',50));width=float(row.get('width',40))
-                    if not all(math.isfinite(v) for v in (start,end,x,y,width)) or not a<=start<end<=b or not 0<=x<=100 or not 0<=y<=100 or not 1<=width<=100:raise ValueError('Tiempo, posición o tamaño de capa inválido.')
-                    layer={'id':str(row.get('id',''))[:64],'type':row['type'],'start':start,'end':end,'x':x,'y':y,'width':width}
-                    if row['type']=='text':
-                        text=str(row.get('text','')).strip();color=str(row.get('color','#ffffff'));size=float(row.get('size',48))
-                        if not text or len(text)>300 or not re.fullmatch(r'#[a-fA-F0-9]{6}',color) or not math.isfinite(size) or not 12<=size<=180:raise ValueError('Texto, color o tamaño de capa inválido.')
-                        layer.update(text=text,color=color,size=size)
-                    else:
-                        image_id=str(row.get('image_id',''))
-                        if not re.fullmatch('[a-f0-9]{32}',image_id) or not self.logo_path(image_id).is_file():raise ValueError('Selecciona una imagen PNG guardada.')
-                        layer['image_id']=image_id
-                    layers.append(layer)
+                raw_layers=timeline.get('layers',template_composition.instantiate(template.get('composition'),a,b) if template else [])
+                layers=template_composition.layers(raw_layers,a,b,lambda ident:self.logo_path(ident).is_file())
                 timeline={'segments':segments,'layers':layers}
                 with self.lock:
                     jobpath=self.root/jid/'job.json'
