@@ -86,6 +86,7 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),asse
   assert.equal((await page.evaluate(id=>api('/editing/templates/'+id),saved.id)).thumbnail,'');
   await page.locator('#timelineTemplates').click();
   assert.equal(await card('Plantilla de prueba').locator('svg.template-card-art').count(),1);
+  await page.locator('#manageTemplates').click();
   await card('Plantilla de prueba').getByRole('button',{name:'Editar plantilla',exact:false}).click();
   await page.locator('#captureTemplateCover').click();await page.waitForFunction(()=>document.getElementById('timelineTemplateStatus').textContent.includes('Portada capturada'));
   await page.locator('#saveTimelineTemplate').click();await page.waitForFunction(()=>document.getElementById('timelineTemplateStatus').textContent.includes('guardada'));

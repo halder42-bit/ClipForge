@@ -823,8 +823,9 @@ class Editor:
                             item={**previous,**record,'id':ident,'updated':time.time()}
                             target=self.home/kind/(ident+'.json');temporary=target.with_suffix('.tmp')
                             temporary.write_text(json.dumps(item,ensure_ascii=False),encoding='utf8');temporary.replace(target)
-                        h.reply(item);return True
-                h.reply(self.store_item(kind,record),201);return True
+                        h.reply(self.template_overview(item));return True
+                item=self.store_item(kind,record)
+                h.reply(self.template_overview(item) if kind=='templates' else item,201);return True
             if path=='/editing/compile-skill':
                 instructions=str(data.get('instructions','')).strip()
                 if not 1<=len(instructions)<=20000:raise ValueError('Escribe instrucciones de hasta 20.000 caracteres.')

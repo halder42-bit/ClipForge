@@ -117,6 +117,7 @@ class StudioTests(unittest.TestCase):
                 # Template references block library deletion, while existing MP4s remain immutable.
                 template=req('/editing/templates',{'name':'Recursos','settings':{'caption':'none'},'composition':{'version':2,'layers':[{**layers[0],'start':0,'end':1},{**layers[2],'start':0,'end':1}]}})
                 overview=req('/editing/templates/'+template['id'])
+                self.assertEqual(template['resources'],overview['resources'])
                 self.assertTrue(overview['available']);self.assertEqual(len(overview['resources']),2)
                 self.assertEqual({x['name'] for x in overview['resources']},{'overlay.mp4','Marca'})
                 # A file lost outside the app must be visible before silence analysis.
