@@ -1,5 +1,15 @@
 # Historial de versiones
 
+## 0.17.0 — Fase 4: biblioteca gráfica de plantillas
+
+- Tarjetas con portada o esquema de composición para recetas sin imagen, búsqueda por nombre y filtros de plantillas personales/incluidas.
+- Resumen de capas y recursos; comprobación actualizada de disponibilidad antes de iniciar el análisis de silencios.
+- Acceso visible a Guardar plantilla en el editor; captura, conservación y eliminación de la portada elegida, sin controles de selección en la imagen.
+- Controles de zoom, centro y tamaño/altura de subtítulos en el estilo base.
+- Reutilización de composiciones v2 con música, video, imágenes, textos y objetos; corrección del volumen original en la ruta de render directo de plantillas.
+- Regresión de crear/editar/copiar/eliminar, portadas, archivos faltantes, adaptación a otro clip y conservación del borrador original.
+- Compatible con 0.16.0: no hay migración de datos. La fase 5 espera confirmación.
+
 ## 0.16.0 — Fase 3: editor a pantalla completa
 
 - Distribución de recursos, vista previa, inspector y timeline permanente según la referencia.

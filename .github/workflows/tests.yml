@@ -29,6 +29,7 @@ jobs:
           node --check dist/app.js
           node --check dist/editing.js
           node --check dist/studio.js
+          node --check dist/template-library.js
           node --check dist/timeline-model.js
           node --check dist/storage.js
           node --check dist/theme.js

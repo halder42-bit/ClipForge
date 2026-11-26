@@ -11,6 +11,8 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),asse
  ffmpeg(['-f','lavfi','-i','sine=frequency=880:duration=6',music]);
  ffmpeg(['-f','lavfi','-i','color=c=orange:size=100x60','-frames:v','1',png]);
  fs.writeFileSync(path.join(job,'job.json'),JSON.stringify({id:'a'.repeat(32),status:'complete',created:Date.now()/1000,config:{language:'es'},clips:[{file:'clip-001.mp4',title:'Prueba de timeline',start:0,end:10}]}));
+ fs.copyFileSync(source,path.join(job,'clip-002.mp4'));
+ const metadata=JSON.parse(fs.readFileSync(path.join(job,'job.json')));metadata.clips.push({file:'clip-002.mp4',title:'Otro clip',start:0,end:10});fs.writeFileSync(path.join(job,'job.json'),JSON.stringify(metadata));
  const token='studio-browser-token-at-least-24-characters',server=spawn('python',['server/app.py'],{env:{...process.env,DATA_DIR:root,APP_TOKEN:token,PORT:'8070',GEMINI_API_KEY:''},stdio:'ignore'});
  let browser,page;const errors=[],renders=[],tasks=new Map();let seq=0;
  fs.mkdirSync('test-artifacts',{recursive:true});
@@ -22,6 +24,7 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),asse
   await page.route('**/editing/renders',async r=>{if(r.request().method()!=='POST')return r.continue();const data=JSON.parse(r.request().postData()),id=(++seq).toString(16).padStart(32,'0');renders.push(data);tasks.set(id,{id,kind:'render',status:'complete',progress:100,message:'Resultado de prueba',url:'/studio-result.mp4'});await r.fulfill({status:202,contentType:'application/json',body:JSON.stringify({id})});});
   await page.route(/\/editing\/tasks\/[a-f0-9]{32}$/,r=>{const t=tasks.get(r.request().url().split('/').at(-1));return t?r.fulfill({contentType:'application/json',body:JSON.stringify(t)}):r.continue();});
   await page.route(/\/editing\/tasks\/[a-f0-9]{32}\/captions$/,r=>r.fulfill({contentType:'application/json',body:JSON.stringify({cues:[{start:0,end:1,text:'HOLA CLIPFORGE',words:[{word:'HOLA',start:0,end:.4},{word:'CLIPFORGE',start:.4,end:1}]}]})}));
+  await page.route('**/editing/silences',r=>{const data=JSON.parse(r.request().postData()),id=(++seq).toString(16).padStart(32,'0'),end=data.end-(data.end-data.start)*.4;tasks.set(id,{id,kind:'silence',status:'complete',message:'Pausas listas',progress:100,url:'/studio-result.mp4',config:{base_segments:[[data.start,data.end]]},result:{segments:[{start:data.start,end}],settings:data.settings}});return r.fulfill({status:202,contentType:'application/json',body:JSON.stringify({id})});});
   const open=()=>page.evaluate(async token=>{base=location.origin;window.token=token;health=await api('/health');connected=true;await ClipEditor.open({id:'a'.repeat(32)},{file:'clip-001.mp4',title:'Prueba de timeline'});},token);
   await page.goto('http://127.0.0.1:8070');
   // app.js declares token with let; assign it in the same global lexical environment.
@@ -74,8 +77,26 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),asse
   await page.locator('.timeline-block.caption').first().click();await page.locator('#timelineText').fill('SUBTÍTULO CORREGIDO');await page.locator('#timelineText').press('Tab');
   await page.locator('#studioSave > summary').click();await page.locator('#timelineTemplateName').fill('Plantilla multipista');await page.locator('#saveTimelineTemplate').click();
   await page.waitForFunction(()=>document.getElementById('timelineTemplateStatus').textContent.includes('guardada'));
+  await page.locator('#templateCoverPreview').waitFor({state:'visible'});
   const saved=await page.evaluate(()=>api('/editing/library').then(x=>x.templates.find(t=>t.name==='Plantilla multipista')));
   assert.equal(saved.composition.version,2);assert.ok(saved.composition.layers.some(x=>x.type==='audio'));assert.ok(saved.composition.layers.some(x=>x.type==='video'));assert.equal(saved.composition.layers.some(x=>x.generated),false);
+  // Apply the complete saved composition to another clip after its own silence pass.
+  await page.locator('#clipEditClose').click();
+  await page.evaluate(async()=>{await ClipEditor.open({id:'a'.repeat(32)},{file:'clip-002.mp4',title:'Otro clip'});});
+  await page.waitForFunction(()=>!document.getElementById('clipEditNext').disabled);await page.locator('#clipEditNext').click();
+  await page.locator('#templateSearch').fill('no existe');assert.equal(await page.locator('.template-card-shell').count(),0);
+  await page.locator('#templateSearch').fill('multipista');await page.locator('#templateFilter').selectOption('personal');assert.equal(await page.locator('.template-card-shell').count(),1);
+  await page.locator('.template-card').click();assert.ok(await page.locator('#templateDetail').textContent().then(s=>s.includes('musica.wav')));
+  await page.screenshot({path:'test-artifacts/phase4-templates-desktop.png'});
+  await page.setViewportSize({width:390,height:844});await page.screenshot({path:'test-artifacts/phase4-templates-mobile.png'});
+  assert.equal(await page.locator('#clipEditDialog').evaluate(e=>e.scrollWidth<=e.clientWidth+1),true);
+  await page.setViewportSize({width:1440,height:1000});
+  await page.locator('#clipEditRender').click();await page.locator('#timelineResultVideo').waitFor({state:'visible'});
+  const applied=renders.at(-1);assert.equal(applied.clip,'clip-002.mp4');assert.ok(applied.silence_analysis_id);assert.equal(applied.timeline.segments[0].end,6);
+  assert.equal(applied.timeline.layers.length,saved.composition.layers.length);assert.equal(applied.timeline.audio_volume,saved.composition.audio_volume);
+  for(let i=0;i<applied.timeline.layers.length;i++){const a=applied.timeline.layers[i],b=saved.composition.layers[i];for(const key of ['type','media_id','image_id','x','y','width','height','volume','opacity','text','color'])assert.equal(a[key],b[key],key);assert.ok(Math.abs(a.start-b.start*6)<.001);assert.ok(Math.abs(a.end-b.end*6)<.001);}
+  // Original clip keeps its independent draft and corrected words.
+  await page.locator('#clipEditClose').click();await open();await page.locator('#resumeTimelineDraft').waitFor();await page.locator('#resumeTimelineDraft').click();
   // Deletion of an in-use image gives a visible explanation, without removing it.
   await page.getByRole('button',{name:'Eliminar marca-prueba.png',exact:true}).click();assert.match(await page.locator('#studioStatus').textContent(),/Retira este recurso/);
   await page.locator('#clipEditClose').click();await open();await page.locator('#resumeTimelineDraft').waitFor();await page.locator('#resumeTimelineDraft').click();await page.locator('#manualTimeline').waitFor({state:'visible'});

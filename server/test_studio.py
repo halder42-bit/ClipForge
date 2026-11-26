@@ -116,6 +116,20 @@ class StudioTests(unittest.TestCase):
                 self.assertGreater(frame(.35)[100:140,40:280,1].max(),180) # Caption visible after object ends.
                 # Template references block library deletion, while existing MP4s remain immutable.
                 template=req('/editing/templates',{'name':'Recursos','settings':{'caption':'none'},'composition':{'version':2,'layers':[{**layers[0],'start':0,'end':1},{**layers[2],'start':0,'end':1}]}})
+                overview=req('/editing/templates/'+template['id'])
+                self.assertTrue(overview['available']);self.assertEqual(len(overview['resources']),2)
+                self.assertEqual({x['name'] for x in overview['resources']},{'overlay.mp4','Marca'})
+                # A file lost outside the app must be visible before silence analysis.
+                saved_video=app.EDITING.media.path(app.EDITING.media.get(video['id']))
+                held=saved_video.with_suffix('.held');saved_video.rename(held)
+                try:
+                    unavailable=req('/editing/templates/'+template['id'])
+                    self.assertFalse(unavailable['available'])
+                    self.assertEqual([x['name'] for x in unavailable['resources'] if not x['available']],['overlay.mp4'])
+                    self.assertEqual(unavailable['composition'],template['composition'])
+                    self.assertFalse(next(x for x in req('/editing/library')['templates'] if x['id']==template['id'])['available'])
+                finally:held.rename(saved_video)
+                self.assertTrue(req('/editing/templates/'+template['id'])['available'])
                 with self.assertRaises(HTTPError):req('/editing/media/'+video['id'],method='DELETE')
                 with self.assertRaises(HTTPError):req('/editing/logos/'+png['id'],method='DELETE')
                 req('/editing/templates/'+template['id'],method='DELETE')

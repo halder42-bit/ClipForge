@@ -1,4 +1,4 @@
-# ClipForge 0.16.0
+# ClipForge 0.17.0
 
 Estudio privado de un solo usuario para convertir streams en clips y editar cada resultado. Interfaz HTML/CSS/JavaScript y motor Python con FFmpeg, Faster Whisper y yt-dlp. No incluye cuentas multiusuario ni base de datos SQL: guarda videos y JSON en volúmenes Docker.
 
@@ -30,9 +30,13 @@ La selección analiza **lo dicho**, no gestos, risas no transcritas, acciones vi
 Al pulsar **Editar** se abre el recorte. Define el inicio y el final con los marcadores o los campos de segundos y pulsa **Siguiente**. La segunda pantalla muestra todas las plantillas en tarjetas y separa **Elegir**, **Crear**, **Editar** y **Eliminar**.
 
 - **Elegir**: selecciona una tarjeta y aplica la plantilla. Primero se analizan y cortan las pausas; después se genera el video con el estilo y las capas guardadas. El resultado abre en la timeline, conservando los segmentos editables y restaurables.
-- **Crear**: abre únicamente el tramo seleccionado, sin capas ni subtítulos añadidos. Configura formato/subtítulos y añade texto, imágenes, objetos, videos superpuestos o música. Escribe un nombre y guarda. La miniatura se captura de la vista actual.
+- **Crear**: abre únicamente el tramo seleccionado, sin capas ni subtítulos añadidos. Configura formato/subtítulos y añade texto, imágenes, objetos, videos superpuestos o música. Pulsa **Guardar plantilla** en la cabecera del editor, escribe un nombre y guarda. Puedes elegir la portada con **Capturar este fotograma**; al crear una plantilla se intenta capturar la vista actual.
 - **Editar**: abre una plantilla en la timeline. Las personales se actualizan sin cambiar su identificador; las incluidas se editan como una copia. Si otra ventana cambió la plantilla, el servidor avisa antes de sobrescribirla.
 - **Eliminar**: pide confirmación y elimina solo la receta personal. Conserva las imágenes y los videos exportados.
+
+Busca por nombre o filtra **Mis plantillas / Incluidas**. Cada tarjeta muestra una portada o un esquema gráfico, su nombre completo y los tipos de capas. Al seleccionarla ves los recursos que utiliza. Si falta un archivo, se indica su nombre antes del análisis; edita la plantilla para sustituirlo o quitarlo. La app vuelve a comprobarlo al pulsar Editar con esta plantilla.
+
+La portada se conserva al modificar una plantilla. Puedes capturar otra después de mover el cabezal o quitarla para usar el esquema. El esquema representa los elementos del estilo, incluso los que aparecen en momentos distintos; no es un fotograma exacto. Para una portada con los subtítulos automáticos finales, genera **Actualizar resultado**, elige un fotograma y captúralo.
 
 Las capas se guardan con tiempos proporcionales al tramo y se adaptan al aplicar la plantilla a otro clip. Los silencios se calculan de nuevo para ese clip: no se reutilizan cortes de otro video. Las plantillas anteriores, que contienen solo ajustes, siguen siendo compatibles.
 
@@ -62,7 +66,7 @@ La barra bajo el botón informa de preparación, detección, transcripción y ge
 
 El audio usa crossfades de 20 ms sin acortar su reloj respecto al video. Al exportar se respetan los segmentos revisados, incluidas las pausas restauradas; no se detectan/cortan por segunda vez. Las palabras ya calculadas se reutilizan para los subtítulos y para cambiar la sensibilidad. Las vistas previas de silencios muestran el recorte; el estilo y las capas se añaden en la exportación. Los errores detienen el análisis y muestran el detalle, sin reemplazar tus segmentos.
 
-Las fases 1–3 están implementadas. La ampliación de la biblioteca de plantillas y la optimización de proveedores siguen pendientes de confirmación. Plan y diagnóstico: [docs/fases-editor.md](docs/fases-editor.md).
+Las fases 1–4 están implementadas. La optimización de proveedores (fase 5) queda pendiente de confirmación. Plan y diagnóstico: [docs/fases-editor.md](docs/fases-editor.md).
 
 ## Proveedores y consumo
 

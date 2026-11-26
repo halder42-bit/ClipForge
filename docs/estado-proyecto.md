@@ -1,6 +1,14 @@
-# Estado de ClipForge — 0.16.0
+# Estado de ClipForge — 0.17.0
 
-Base de esta entrega: main 0.15.0, commit 7abac0244dbf92f4bbbc383823c62d192a5b8e01.
+Base de esta entrega: main 0.16.0, commit d7cc8f903e8bb71cfcfc7a349aa26cbc7209f398.
+
+## Entrega 0.17.0 — Fase 4
+
+Autorizada con «vamos para la fase 4». Biblioteca gráfica ampliada: portadas y esquema de respaldo para recetas antiguas, búsqueda, filtro y detalle de las capas/recursos. Guardar plantilla es visible en la cabecera; permite capturar, preservar o quitar la portada. La captura espera al fotograma y sus recursos y excluye los controles de selección. El estilo base expone zoom, centro y geometría de subtítulos.
+
+Antes de analizar silencios se consulta la receta vigente y su disponibilidad. Si un recurso desapareció fuera de la app, el usuario ve cuál falta y puede editar la receta. Se conserva la composición v2 y su adaptación proporcional; la ruta de render directo respeta también el volumen original de la plantilla. No se cambia el análisis de IA ni se migra la biblioteca.
+
+Validación: API de recursos disponibles/ausentes, receta actualizada/eliminada, volumen e instanciación; exportación real con FFmpeg; navegador para portadas, búsqueda, filtros, borrado confirmado y aplicación multipista a otro clip tras sus propios silencios. Los trabajos de análisis/render del navegador usan respuestas controladas; las pruebas del motor sí exportan medios sintéticos. Consultar checks y capturas del commit entregado en GitHub Actions. Pendiente de aceptación en Windows con el contenido del usuario. Esperar confirmación antes de la fase 5.
 
 ## Entrega 0.16.0 — Fase 3
 
@@ -8,7 +16,7 @@ Autorizada por el usuario con «empieza la fase 3». Editor de navegador complet
 
 Se usa el reloj de salida en las capas y se mantienen los tiempos originales de los segmentos. La restauración de pausas sigue disponible. La biblioteca de medios convierte localmente, valida límites, sirve URLs firmadas y protege recursos referenciados. Los renders toman una copia de sus recursos. Las composiciones v1 se convierten al abrir; v2 guarda tiempos proporcionales y volumen. Los subtítulos específicos del clip no se convierten en texto fijo de una plantilla.
 
-Validación de entrega: regresión del motor y contratos de interfaz, FFmpeg real para mezcla/superposición/orden de capas/sincronía y navegador para importación, arrastre, recorte, atajos, subtítulos, plantillas y recuperación del borrador. Los resultados y capturas quedan en GitHub Actions; consultar los checks del commit entregado. Se corrigieron la comparación de pausas tras cambios de segmentos, la carrera al cerrar/reabrir y el ancho de la interfaz móvil. No se ha validado en el equipo Windows del usuario. La fase 4 no empieza hasta su confirmación.
+Validación de entrega: regresión del motor y contratos de interfaz, FFmpeg real para mezcla/superposición/orden de capas/sincronía y navegador para importación, arrastre, recorte, atajos, subtítulos, plantillas y recuperación del borrador. Los resultados y capturas quedan en GitHub Actions; consultar los checks del commit entregado. Se corrigieron la comparación de pausas tras cambios de segmentos, la carrera al cerrar/reabrir y el ancho de la interfaz móvil. No se ha validado en el equipo Windows del usuario. La fase 4 fue autorizada posteriormente; véase la entrega 0.17.0.
 
 ## Entrega 0.15.0 — Fase 2
 
