@@ -1,7 +1,7 @@
 # Mejora del editor por fases
 
 Base revisada: 0.13.0, commit 4a289b898f4a888511b1f544e9c2860cf9a2ef46.
-La entrega 0.14.0 implementó la fase 1; la 0.15.0 implementó la fase 2; la 0.16.0 incorpora la fase 3 autorizada por el usuario. Esperar la confirmación del
+La entrega 0.14.0 implementó la fase 1; la 0.15.0 implementó la fase 2; la 0.16.0 implementó la fase 3; la 0.17.0 incorpora la fase 4 autorizada por el usuario. Esperar la confirmación del
 usuario al final de cada fase antes de iniciar la siguiente.
 
 ## Diagnóstico del código anterior
@@ -178,4 +178,39 @@ Los recursos se suben al motor, se validan y se convierten a MP4/AAC locales. No
 
 Los atajos no actúan mientras se escribe en campos. La voz original continúa unida al video. La conversión a subtítulos editables produce bloques estáticos; las animaciones automáticas se conservan si no se convierte, y al guardar una plantilla se reutiliza su estilo. No se incluyen fotogramas clave ni efectos de transición visual. La aceptación de sincronía y cortes debe realizarse también con un stream real del usuario.
 
-Esperar confirmación antes de comenzar la fase 4.
+La fase 4 se autorizó posteriormente y se describe a continuación.
+
+
+## Fase 4 — 0.17.0
+
+La biblioteca permite buscar y filtrar; todas las recetas tienen una representación gráfica, con portada capturada o esquema. El panel de detalle muestra recursos y avisa cuando falta alguno. Al aplicar se vuelve a consultar la receta vigente antes de comenzar los silencios. El guardado desde la cabecera conserva la portada elegida y permite reemplazarla o quitarla.
+
+Los estilos se construyen en la timeline con sus pistas y recursos. Las capas conservan posición, tamaño, color, orden y volumen; sus tiempos son proporcionales a la duración del nuevo clip después de los cortes. Audio y video importados terminan al agotar su recurso; no hay repetición automática. Las palabras del clip se regeneran. El esquema puede representar capas que no coinciden en el tiempo; para un fotograma final exacto, capturar desde Actualizar resultado.
+
+### Archivos de la fase 4
+
+| Archivo | Cambio |
+|---|---|
+| dist/template-library.js | Galería, búsqueda, filtros, esquemas, resumen y disponibilidad de recursos |
+| dist/editing.js | Portada persistente, guardado, borrador y verificación previa de plantilla |
+| dist/studio.js | Acceso a guardar y captura de portada sin marcadores de selección |
+| dist/index.html, dist/style.css | Paneles, controles y diseño adaptable |
+| server/editing.py | Consulta de receta vigente/recursos y volumen guardado al renderizar |
+| server/app.py | Servir el módulo de la galería |
+| server/test_template_composition.py, server/test_studio.py | Disponibilidad, volumen, persistencia y regresión del motor |
+| test_editor_browser.cjs, test_studio_browser.cjs | Portadas, filtros, errores y reutilización multipista en otro clip |
+| .github/workflows/tests.yml | Comprobación del módulo de galería junto a la regresión existente |
+| VERSION, dist/app.js, README.md, CHANGELOG.md, ACTUALIZAR-WINDOWS.md, docs/estado-proyecto.md, docs/fases-editor.md | Versión, instrucciones y continuidad |
+
+### Pruebas de aceptación de la fase 4
+
+1. Abrir Editar → recorte → Siguiente. Ver tarjetas, buscar un nombre y filtrar personales/incluidas; comprobar que el nombre completo sea legible.
+2. Crear plantilla. Añadir imagen/logo, música, video superpuesto, título y objeto en la timeline; ajustar formato, geometría, tiempos y volúmenes.
+3. Pulsar Guardar plantilla en la cabecera; elegir fotograma, capturarlo y guardar con nombre. Comprobar tarjeta y recursos en el detalle.
+4. Editar la personal y guardar. Debe actualizar una sola tarjeta, mantener su portada y conservar los valores. Quitar portada debe mostrar un esquema; capturar otra debe reemplazarla.
+5. Aplicar a un clip de diferente duración. Primero cortar silencios; después revisar capas, posiciones, tamaños y volúmenes. Los tiempos se adaptan proporcionalmente sin reutilizar los cortes del primer clip.
+6. Editar una incluida y guardarla como copia. La incluida permanece. Eliminar la personal: cancelar conserva la tarjeta y confirmar elimina solo la receta, no sus recursos ni MP4.
+7. Cerrar y reabrir ambos clips, retomar sus borradores independientes y revisar el MP4 de cada uno. Probar también una ventana estrecha.
+8. Si un recurso desapareció externamente, la tarjeta y el error deben nombrarlo antes del análisis. No borrar archivos de producción para probarlo: la regresión automatizada usa datos temporales.
+
+Fase 5 pendiente de confirmación. Las mejoras de proveedores permanecen como propuesta en el apartado correspondiente.

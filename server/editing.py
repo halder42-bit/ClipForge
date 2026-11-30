@@ -266,6 +266,28 @@ class Editor:
     def library(self,kind):
         builtin=SKILLS if kind=='skills' else TEMPLATES if kind=='templates' else BUILTIN_LOGOS if kind=='logos' else []
         return builtin+[json.loads(p.read_text()) for p in sorted((self.home/kind).glob('*.json'))]
+    def template_overview(self, item):
+        """Describe saved resources without changing or repairing the recipe."""
+        images = {row['id']: row for row in self.library('logos')}
+        resources = {}
+        rows = list(item.get('composition', {}).get('layers', []))
+        if item.get('settings', {}).get('logo_id'):
+            rows.append({'type': 'image', 'image_id': item['settings']['logo_id'], 'name': 'Logo'})
+        for row in rows:
+            kind = row.get('type')
+            if kind == 'image':
+                ident = row.get('image_id', '')
+                record = images.get(ident, {})
+                available = bool(re.fullmatch('[a-f0-9]{32}', ident) and self.logo_path(ident).is_file())
+            elif kind in ('video', 'audio'):
+                ident = row.get('media_id', '')
+                record = self.media.get(ident) or {}
+                available = record.get('status') == 'ready' and record.get('kind') == kind and self.media.path(record).is_file()
+            else:
+                continue
+            resources[(kind, ident)] = {'kind': kind, 'id': ident, 'name': record.get('name') or row.get('name') or {'image':'Imagen','video':'Video','audio':'Audio'}[kind], 'available': bool(available)}
+        return {**item, 'resources': list(resources.values()), 'available': all(r['available'] for r in resources.values())}
+
     def logo_path(self,ident):
         if ident==BUILTIN_LOGO_ID:
             return Path(__file__).resolve().parent.parent/'dist'/'fuego-b23.png'
@@ -683,7 +705,13 @@ class Editor:
                 p=self.logo_path(logo[1])
                 if not p.is_file():raise ValueError('Logo no encontrado.')
                 h.reply({'data':'data:image/png;base64,'+base64.b64encode(p.read_bytes()).decode()});return True
-            if method=='GET' and path=='/editing/library':h.reply({'skills':self.library('skills'),'templates':self.library('templates'),'caption_styles':self.library('caption_styles'),'logos':self.library('logos')});return True
+            if method=='GET' and path=='/editing/library':h.reply({'skills':self.library('skills'),'templates':[self.template_overview(item) for item in self.library('templates')],'caption_styles':self.library('caption_styles'),'logos':self.library('logos')});return True
+            template_detail=re.fullmatch(r'/editing/templates/([a-f0-9]{32}|original|vertical)',path)
+            if method=='GET' and template_detail:
+                item=self.item('templates',template_detail[1])
+                if not item:h.reply({'error':'La plantilla ya no existe. Actualiza la biblioteca.'},404)
+                else:h.reply(self.template_overview(item))
+                return True
             saved_recipe=re.fullmatch(r'/editing/(skills|templates)/([a-f0-9]{32})',path)
             if method=='DELETE' and saved_recipe:
                 kind,ident=saved_recipe.groups();recipe=self.home/kind/(ident+'.json')
@@ -795,8 +823,9 @@ class Editor:
                             item={**previous,**record,'id':ident,'updated':time.time()}
                             target=self.home/kind/(ident+'.json');temporary=target.with_suffix('.tmp')
                             temporary.write_text(json.dumps(item,ensure_ascii=False),encoding='utf8');temporary.replace(target)
-                        h.reply(item);return True
-                h.reply(self.store_item(kind,record),201);return True
+                        h.reply(self.template_overview(item));return True
+                item=self.store_item(kind,record)
+                h.reply(self.template_overview(item) if kind=='templates' else item,201);return True
             if path=='/editing/compile-skill':
                 instructions=str(data.get('instructions','')).strip()
                 if not 1<=len(instructions)<=20000:raise ValueError('Escribe instrucciones de hasta 20.000 caracteres.')
@@ -886,7 +915,7 @@ class Editor:
                 for layer in layers:
                     if layer['type'] in ('audio','video') and layer['source_in']+layer['end']-layer['start']>self.media.get(layer['media_id'])['duration']+.05:
                         raise ValueError('La duración de la capa supera el recurso importado.')
-                volume=template_composition.number(timeline.get('audio_volume',100),0,200,'Volumen original: 0 a 200.')
+                volume=template_composition.number(timeline.get('audio_volume',(template or {}).get('composition',{}).get('audio_volume',100)),0,200,'Volumen original: 0 a 200.')
                 timeline={'version':version,'segments':segments,'layers':layers,'audio_volume':volume}
                 with self.lock:
                     jobpath=self.root/jid/'job.json'

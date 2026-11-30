@@ -65,7 +65,20 @@ class TemplateCompositionTests(unittest.TestCase):
                 self.assertEqual(seen['timeline']['layers'][0]['start'],12)
                 self.assertEqual(seen['timeline']['layers'][0]['end'],28)
                 self.assertTrue(seen['settings']['remove_silence'])
+                # A direct template render must use its saved original-audio volume.
+                updated=req('/editing/templates',{**payload,'id':item['id'],'expected_updated':changed['updated'],
+                    'composition':{'version':2,'audio_volume':17,'layers':payload['composition']['layers']}})
+                with patch.object(app.EDITING,'launch',side_effect=capture):
+                    req('/editing/renders',{'job_id':parent.name,'clip':'clip-001.mp4','start':5,'end':15,'edit_mode':'template','template_id':item['id']})
+                self.assertEqual(seen['timeline']['audio_volume'],17)
+                self.assertEqual([(x['start'],x['end']) for x in seen['timeline']['layers']],[(1,9)])
+                fresh=req('/editing/templates/'+item['id'])
+                self.assertTrue(fresh['available']);self.assertEqual(fresh['resources'],[])
+                self.assertEqual(fresh['updated'],updated['updated'])
+                with self.assertRaises(HTTPError):req('/editing/templates/'+item['id'],auth=False)
                 req('/editing/templates/'+item['id'],method='DELETE')
+                with self.assertRaises(HTTPError) as removed:req('/editing/templates/'+item['id'])
+                self.assertEqual(removed.exception.code,404)
                 self.assertFalse(any(x['id']==item['id'] for x in req('/editing/library')['templates']))
                 self.assertTrue((parent/'clip-001.mp4').exists())
                 self.assertEqual(req('/editing/tasks/'+render['id'])['config']['template']['name'],'Renombrada')

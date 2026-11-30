@@ -86,7 +86,7 @@ window.ClipStudio={create(h){
     const bw=w*layer.width/100,bh=layer.type==='shape'?ht*layer.height/100:asset?bw*(asset.videoHeight||asset.height)/(asset.videoWidth||asset.width):0;
     if(!Number.isFinite(bh)||!bh)return null;return{x:(w-bw)*layer.x/100,y:(ht-bh)*layer.y/100,w:bw,h:bh};
   }
-  function draw(){
+  function draw(showSelection=true){
     if(!active()||state().result)return;
     const s=state(),style=s.style,ctx=canvas.getContext('2d');
     const ratio={vertical:16/9,square:1,landscape:9/16}[style.aspect]||(source.videoWidth?source.videoHeight/source.videoWidth:9/16);
@@ -117,7 +117,7 @@ window.ClipStudio={create(h){
         else ctx.rect(box.x,box.y,box.w,box.h);ctx.fill();
       }else{const asset=layer.type==='image'?image(layer.image_id):player(layer);if(asset&&(layer.type==='image'||asset.readyState>=2))ctx.drawImage(asset,box.x,box.y,box.w,box.h);}
       ctx.restore();
-      if(s.selected?.id===layer.id){ctx.save();ctx.strokeStyle='#c9f96b';ctx.lineWidth=2;ctx.setLineDash([6,4]);ctx.strokeRect(box.x,box.y,box.w,box.h);ctx.setLineDash([]);ctx.fillStyle='#c9f96b';ctx.fillRect(box.x+box.w-6,box.y+box.h-6,12,12);ctx.restore();}
+      if(showSelection&&s.selected?.id===layer.id){ctx.save();ctx.strokeStyle='#c9f96b';ctx.lineWidth=2;ctx.setLineDash([6,4]);ctx.strokeRect(box.x,box.y,box.w,box.h);ctx.setLineDash([]);ctx.fillStyle='#c9f96b';ctx.fillRect(box.x+box.w-6,box.y+box.h-6,12,12);ctx.restore();}
     }
   }
   function row(label,track,type){
@@ -302,7 +302,7 @@ window.ClipStudio={create(h){
   function layout(){
     const preview=E('timelineCanvas').closest('.timeline-preview'),layerInspector=E('timelineLayerInspector'),videoInspector=E('timelineVideoInspector'),hint=E('timelineSelectionHint');
     const header=el('header','studio-header'),heading=el('div','studio-heading');
-    heading.append(E('timelineHeading'),E('timelineDraftHint'));header.append(heading,E('timelineTemplates'),E('timelineExport'));
+    heading.append(E('timelineHeading'),E('timelineDraftHint'));const saveShortcut=button('Guardar plantilla',()=>{E('studioSave').open=true;E('timelineTemplateName').focus();E('studioSave').scrollIntoView({block:'nearest'});});saveShortcut.id='studioSaveShortcut';header.append(heading,E('timelineTemplates'),saveShortcut,E('timelineExport'));
     const resources=el('aside','studio-resources'),resourceHead=el('div','studio-resource-tools');
     const importButton=button('＋ Importar video / audio',()=>E('studioMediaFile').click());importButton.id='studioImport';
     const file=input('studioMediaFile','file');file.accept='video/*,audio/*,.mp4,.mov,.mkv,.webm,.mp3,.wav,.m4a';file.className='hidden';file.onchange=()=>{upload(file.files[0]);file.value='';};
@@ -374,6 +374,16 @@ window.ClipStudio={create(h){
     sourceSeek(time){seek(M.outputAt(state().segments,time));},
     fitted(){convert();return cleanLayers();},
     retime(oldLength){if(!oldLength)return;const factor=length()/oldLength;h.set({layers:cleanLayers(state().layers.map(x=>x.timebase==='output'?{...x,start:x.start*factor,end:x.end*factor}:x))});},
-    getCursor:()=>cursor};
+    async thumbnail(){
+      stop();syncPlayers();
+      const deadline=performance.now()+2500;
+      while(active()&&performance.now()<deadline){
+        const s=state(),v=s.result?result:source;draw(false);
+        const pending=!s.result&&((s.style.logo_id&&!images.get(s.style.logo_id))||s.layers.some(l=>cursor>=l.start&&cursor<l.end&&((l.type==='image'&&!images.get(l.image_id))||(l.type==='video'&&((player(l)?.readyState||0)<2||player(l)?.seeking)))));
+        if(v.readyState>=2&&!v.seeking&&!pending){const input=s.result?result:canvas,w=input.videoWidth||input.width,ht=input.videoHeight||input.height,c=document.createElement('canvas'),scale=Math.min(180/w,320/ht);c.width=Math.max(1,Math.round(w*scale));c.height=Math.max(1,Math.round(ht*scale));c.getContext('2d').drawImage(input,0,0,c.width,c.height);const value=c.toDataURL('image/png');draw();return value.length<=160000?value:'';}
+        await new Promise(r=>setTimeout(r,50));
+      }
+      draw();return '';
+    },getCursor:()=>cursor};
 }};
 })();
