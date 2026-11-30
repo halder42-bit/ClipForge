@@ -37,7 +37,7 @@
   }
   function templateSummary(item){
     const s=item.settings||{},formatName={vertical:'9:16',landscape:'16:9',square:'1:1',original:'Original'}[s.aspect]||'Original';
-    return formatName+' · '+(s.caption==='none'?'Sin subtítulos':s.caption==='plain'?'Subtítulos clásicos':'Subtítulos '+(s.caption||'pop'))+' · '+(item.composition?.layers?.length||0)+' capas · Corte de pausas';
+    return formatName+' · '+(!s.caption||s.caption==='none'?'Sin subtítulos':s.caption==='plain'?'Subtítulos clásicos':'Subtítulos '+s.caption)+' · '+(item.composition?.layers?.length||0)+' capas · Corte de pausas';
   }
   async function deleteFlowTemplate(item){
     if(item.builtin||flowBusy)return;

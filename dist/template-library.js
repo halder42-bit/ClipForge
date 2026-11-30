@@ -25,7 +25,17 @@ window.TemplateGallery={create(h){
   }
   return svg;
  }
- function art(item){if(item.thumbnail||item.id==='vertical'){const img=el('img','template-card-art');img.src=item.thumbnail||'/template-vertical.svg?v=0.17.0';img.alt='Vista previa de '+item.name;img.onerror=()=>img.replaceWith(diagram(item));return img;}return diagram(item);}
+ function art(item){
+  if(item.thumbnail){const img=el('img','template-card-art');img.src=item.thumbnail;img.alt='Vista previa de '+item.name;img.onerror=()=>img.replaceWith(diagram(item));return img;}
+  if(item.id==='vertical'){
+   // An SVG loaded through <img> cannot fetch its embedded external PNG.
+   // Keep both original assets as images in this inline SVG instead.
+   const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');svg.classList.add('template-card-art');svg.setAttribute('viewBox','0 0 360 640');svg.setAttribute('role','img');svg.setAttribute('aria-label','Vista previa de '+item.name);
+   for(const [href,x,y,w,ht] of [['/template-vertical.svg?v=0.17.0',0,0,360,640],['/fuego-b23.png',45,441,270,55]]){const img=document.createElementNS(ns,'image');for(const [key,value] of Object.entries({href,x,y,width:w,height:ht,preserveAspectRatio:'xMidYMid meet'}))img.setAttribute(key,String(value));svg.append(img);}
+   return svg;
+  }
+  return diagram(item);
+ }
  function parts(item){const counts={};for(const l of item.composition?.layers||[])counts[l.type]=(counts[l.type]||0)+1;if(item.settings?.logo_id)counts.image=(counts.image||0)+1;return Object.entries(counts).map(([k,v])=>(label[k]||k)+' '+v);}
  function detail(item){
   const root=E('templateDetail');root.replaceChildren();root.classList.toggle('hidden',!item);if(!item)return;

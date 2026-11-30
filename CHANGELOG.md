@@ -3,6 +3,7 @@
 ## 0.17.0 — Fase 4: biblioteca gráfica de plantillas
 
 - Tarjetas con portada o esquema de composición para recetas sin imagen, búsqueda por nombre y filtros de plantillas personales/incluidas.
+- Corrige el logo ausente en la tarjeta integrada: el navegador carga el PNG junto a la ilustración, fuera del SVG externo.
 - Resumen de capas y recursos; comprobación actualizada de disponibilidad antes de iniciar el análisis de silencios.
 - Acceso visible a Guardar plantilla en el editor; captura, conservación y eliminación de la portada elegida, sin controles de selección en la imagen.
 - Controles de zoom, centro y tamaño/altura de subtítulos en el estilo base.
