@@ -7,7 +7,6 @@ import os
 import re
 import secrets
 import time
-from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 from pathlib import Path
 
@@ -36,7 +35,7 @@ def options(value=None):
         'strategy': value.get('strategy', os.environ.get('AI_SELECTION_STRATEGY', 'fast')),
         'order': value.get('order', os.environ.get('AI_SELECTION_ORDER', 'adaptive')),
         'timeout': value.get('timeout', number('AI_SELECTION_TIMEOUT', 10, 1, 60)),
-        'workers': value.get('workers', int(number('AI_SELECTION_WORKERS', 2, 1, 2))),
+        'workers': value.get('workers', number('AI_SELECTION_WORKERS', 2, 1, 2)),
     }
     if result['strategy'] not in ('fast', 'economy') or result['order'] not in ('adaptive', 'configured'):
         raise ValueError('Elige modo rápido/ahorro y orden adaptativo/configurado.')
