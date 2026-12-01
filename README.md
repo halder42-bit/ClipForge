@@ -1,4 +1,4 @@
-# ClipForge 0.17.0
+# ClipForge 0.18.0
 
 Estudio privado de un solo usuario para convertir streams en clips y editar cada resultado. Interfaz HTML/CSS/JavaScript y motor Python con FFmpeg, Faster Whisper y yt-dlp. No incluye cuentas multiusuario ni base de datos SQL: guarda videos y JSON en volúmenes Docker.
 
@@ -20,7 +20,7 @@ Para actualizar, respaldar o volver a una versión anterior: [guía Windows](ACT
 - Los enlaces se descargan completos, hasta 1080p; los archivos locales conservan su resolución. Límites predeterminados: 12 horas y 20 GB (`MAX_UPLOAD_GB`). Los temporales también necesitan espacio.
 - Editar permite elegir el tramo antes del análisis. La duración se detecta automáticamente. Los formatos que el navegador no reproduce usan una vista previa generada por el motor; el original subido se reutiliza.
 - Escribe palabras/frases o un criterio semántico; configura mínimo/máximo entre 5 y 300 segundos y contexto de 0 a 30 segundos a cada lado. El mínimo es un objetivo, no una garantía para videos/tramos cortos.
-- FFmpeg extrae audio por bloques de 5 minutos; Whisper transcribe; la selección por IA utiliza ventanas solapadas de 5 minutos. Se unen coincidencias solapadas y se dividen intervalos largos, sin un top-N fijo.
+- FFmpeg extrae audio por bloques de 5 minutos; Whisper transcribe; la selección por IA utiliza bloques de 3 minutos, con 20 s de solapamiento y hasta dos bloques simultáneos. Se unen coincidencias solapadas y se dividen intervalos largos, sin un top-N fijo.
 - Descarga cada MP4 H.264/AAC o el ZIP. Puedes cerrar la página cuando termine la subida; al volver, abre Mis streams.
 
 La selección analiza **lo dicho**, no gestos, risas no transcritas, acciones visuales ni chat. Puede omitir momentos: revisa los clips antes de publicar.
@@ -66,17 +66,36 @@ La barra bajo el botón informa de preparación, detección, transcripción y ge
 
 El audio usa crossfades de 20 ms sin acortar su reloj respecto al video. Al exportar se respetan los segmentos revisados, incluidas las pausas restauradas; no se detectan/cortan por segunda vez. Las palabras ya calculadas se reutilizan para los subtítulos y para cambiar la sensibilidad. Las vistas previas de silencios muestran el recorte; el estilo y las capas se añaden en la exportación. Los errores detienen el análisis y muestran el detalle, sin reemplazar tus segmentos.
 
-Las fases 1–4 están implementadas. La optimización de proveedores (fase 5) queda pendiente de confirmación. Plan y diagnóstico: [docs/fases-editor.md](docs/fases-editor.md).
+Las fases 1–5 están implementadas. La selección de IA y sus respaldos se describen a continuación. Plan y diagnóstico: [docs/fases-editor.md](docs/fases-editor.md).
 
 ## Proveedores y consumo
 
 Desde 0.7.2 se retiró la integración directa con Mistral. Las listas de respaldo antiguas omiten automáticamente ese proveedor, aunque conserven su clave. Si era tu proveedor principal, cambia `AI_PROVIDER` por uno admitido. No necesitas editar una lista de respaldos antigua para actualizar. El modelo servido por Cloudflare conserva su configuración y utiliza exclusivamente la API y clave de Cloudflare.
 
-La cadena predeterminada es Gemini → Groq → Cloudflare → OpenRouter. `AI_FALLBACK_PROVIDERS` prevalece sobre la antigua variable singular; vacío desactiva respaldos. Se omiten proveedores sin claves. Solo se usa el siguiente ante cuota agotada o fallo temporal; autenticación, configuración o respuesta inválida producen un error explícito. Los bloques ya completados se conservan para reintentar. OpenAI sigue disponible si se configura expresamente como principal.
+La cadena configurada por defecto es Gemini → Groq → Cloudflare → OpenRouter. `AI_FALLBACK_PROVIDERS` prevalece sobre la antigua variable singular; vacío desactiva respaldos. Se omiten proveedores sin claves, incluido el principal si no tiene una. OpenAI solo participa si se configura expresamente en la cadena. No se añaden proveedores de pago ni se cambian tus claves al actualizar.
+
+En **Crear clips → Velocidad y respaldos de IA** puedes elegir antes de crear el trabajo:
+
+- **Tiempo por intento:** 10 s predeterminados, un intento por proveedor/modelo y bloque. Un límite demasiado corto puede descartar una respuesta útil; se ve en el registro. El presupuesto de espera total es de 40 s por bloque, incluidas sus subdivisiones. No es el tiempo total del stream: Whisper local, todos los bloques y FFmpeg necesitan su propio tiempo.
+- **Rápido:** tras 3 s se puede adelantar otra IA, si hay un cupo libre. Gana la primera respuesta válida; se cancela la espera de las restantes. Máximo dos solicitudes en vuelo entre todos los bloques. La cancelación cierra la conexión local, pero no garantiza detener el cálculo remoto ni devolver cuota.
+- **Ahorro:** espera a que termine cada intento del bloque antes del respaldo. Usa **1 bloque simultáneo** si quieres una única solicitud a la vez; con 2 pueden consultarse proveedores para bloques distintos.
+- **Orden adaptativo:** combina tiempo y proporción de respuestas válidas de los últimos 20 intentos por proveedor/modelo. También puedes conservar el orden de `.env`. Solo se comparan los proveedores que tienen mediciones; no hay llamadas extra para medirlos.
+
+Dos fallos seguidos pausan un proveedor durante 60 s; cuota agotada lo pausa inmediatamente y `Retry-After` puede ampliar la espera. Al vencer, la siguiente solicitud real prueba su recuperación, de una en una por proveedor. Una clave, modelo o permiso rechazado queda marcado hasta cambiar clave/modelo y reiniciar el motor; los demás respaldos continúan. El registro muestra el error y la omisión. Si todos fallan o se alcanza el presupuesto, el trabajo se detiene con el motivo visible y conserva el avance.
+
+**Análisis de IA → Ver registro** muestra proveedor, modelo, bloque, hora, duración, caché, respuesta elegida y motivo de cada fallo/cancelación. Se mantiene al cerrar la página, al reintentar y al abrir desde Mis streams; guarda las últimas 400 entradas y muestra las últimas 100. El estado y los tiempos medios de proveedores se consultan también en el panel de opciones. No se envían claves ni cabeceras de autorización a la interfaz.
+
+Whisper sigue siendo local y sus checkpoints se reutilizan al **Reintentar** el mismo trabajo/rango: los respaldos reciben la misma transcripción con tiempos, nunca el video. No se vuelve a transcribir por cambiar de proveedor. Subir de nuevo un archivo como un trabajo distinto sí crea una transcripción independiente; no se ha añadido una caché global de audio o transcripciones.
+
+La caché de **selección** se reutiliza entre trabajos con el mismo texto, tiempos, criterio, instrucciones, proveedor y modelo. Caduca en 7 días y se limpia al iniciar otro análisis (conserva hasta 1000 entradas previas); los checkpoints del propio trabajo permanecen. Cambiar el criterio o modelo invalida la reutilización correspondiente. Eliminar un stream elimina también las entradas globales de selección que utilizó; si otro trabajo las compartía, podrá recalcularlas o usar su propio checkpoint.
+
+`<PROVEEDOR>_SELECTION_MODEL` permite definir un modelo de análisis diferente sin cambiar el de referencias visuales. Se conservan los modelos existentes; no se elige uno más caro automáticamente. El escalado se activa únicamente configurando `AI_SELECTION_STRONG_PROVIDER` y `AI_SELECTION_STRONG_MODEL`: debe pertenecer a tu cadena habilitada y solo se consulta tras una respuesta inválida. Una lista vacía válida es un resultado, no una razón para gastar otra llamada. No se intenta adivinar si una respuesta válida es «poco inteligente».
+
+Los valores de `.env.example` funcionan como valores iniciales; **no necesitas reemplazar tu `.env` para actualizar**. `GEMINI_SELECTION_TIMEOUT`, `GROQ_SELECTION_TIMEOUT`, etc. pueden fijar límites por proveedor y prevalecen sobre el valor general. Los antiguos `*_REQUEST_INTERVAL` ya no añaden pausas a la selección. Los ajustes elegidos en la web quedan guardados con cada trabajo y se conservan al reintentar. El análisis visual de referencias y el editor mantienen sus rutas anteriores.
 
 El panel no representa saldo oficial: usa metadata de respuestas y, si defines presupuestos diarios, calcula estimaciones. Contadores diarios en UTC. La cuota de Cloudflare en neuronas no equivale a tokens. El backend también contabiliza OpenAI, sin tarjeta dedicada en la interfaz.
 
-Modelos, claves e intervalos: `.env.example`. Configurar una clave no verifica su validez. `docker compose exec clipforge python server/check_providers.py` muestra configuración sin llamadas; añadir `--test` hace una solicitud real por proveedor. El uso de planes gratuitos depende de tu cuenta; ClipForge no controla la facturación. OpenRouter está restringido a rutas gratuitas.
+Modelos, claves y límites: `.env.example`. Configurar una clave no verifica su validez. `docker compose exec clipforge python server/check_providers.py` muestra configuración sin llamadas; añadir `--test` hace una solicitud real por modelo configurado, con el límite corto de selección. El uso de planes gratuitos depende de tu cuenta; ClipForge no controla la facturación. OpenRouter está restringido a rutas gratuitas.
 
 ## Borrar y recuperar espacio
 
@@ -104,13 +123,15 @@ node --check dist/editing.js
 node --check dist/studio.js
 node --check dist/timeline-model.js
 node --check dist/storage.js
+node test_ai_frontend.cjs
 node test_frontend.cjs
 node test_editing_frontend.cjs
 node test_storage_frontend.cjs
 node test_timeline_model.cjs
 ```
 
-Navegador real, después de instalar Playwright y Chromium: `node test_editor_browser.cjs` y `node test_studio_browser.cjs`. Ambos usan un motor aislado y guardan capturas en `test-artifacts/`. La importación y reproducción de medios son reales; los trabajos de análisis/render del navegador usan respuestas controladas. `server/test_studio.py` comprueba la exportación real con FFmpeg, muestras de audio, píxeles, orden de capas y sincronía de segmentos reordenados.
+Navegador real, después de instalar Playwright y Chromium: `node test_editor_browser.cjs` y `node test_studio_browser.cjs
+node test_ai_browser.cjs`. Ambos usan un motor aislado y guardan capturas en `test-artifacts/`. La importación y reproducción de medios son reales; los trabajos de análisis/render del navegador usan respuestas controladas. `server/test_studio.py` comprueba la exportación real con FFmpeg, muestras de audio, píxeles, orden de capas y sincronía de segmentos reordenados.
 
 Requieren FFmpeg, DejaVu, Python y dependencias de transporte de `server/requirements.txt`. Las pruebas usan APIs/transcripciones simuladas y medios sintéticos; no sustituyen validar tus claves, enlaces y videos reales. Hay una diferencia preexistente en `test_z_export_pads_delayed_video_start` con FFmpeg 7.1.5: el inicio de la pista de video no satisface el relleno esperado; las cuatro pruebas de eventos A/V pasan. CI usa Ubuntu 24.04/FFmpeg 6.1.1. 0.9.0 separa las modalidades de edición y añade controles de título, subtítulos y tamaño de logo. 0.8.2 permite eliminar skills y plantillas personales con confirmación. 0.8.1 corrige la lectura de recetas Markdown descriptivas y muestra progreso durante la importación. 0.8.0 amplía el render de ediciones individuales; no modifica el exportador de clips del análisis.
 

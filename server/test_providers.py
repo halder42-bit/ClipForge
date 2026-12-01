@@ -23,42 +23,10 @@ class ProviderTests(unittest.TestCase):
                 with self.assertRaisesRegex(pipeline.ProcessingError, 'Proveedor no admitido'):
                     pipeline.compatible_response('mistral', 'text', lambda *a:None)
                 client.assert_not_called()
-            calls=[]
-            def backup(provider, *args):
-                calls.append(provider)
-                return EMPTY
-            with patch('pipeline.gemini_response', side_effect=pipeline.QuotaError('quota')), patch('pipeline.groq_response', side_effect=pipeline.QuotaError('quota')), patch('pipeline.compatible_response', side_effect=backup), patch('pipeline.time.sleep'):
-                pipeline.semantic_hits(SEG, 'historia', lambda *a:None)
-            self.assertEqual(calls, ['cloudflare','cloudflare'])
 
     def test_chain_skips_missing_and_deduplicates(self):
         with patch.dict(os.environ,{'GROQ_API_KEY':'','AI_FALLBACK_PROVIDERS':'gemini,groq,cloudflare,openrouter,groq'}):
             self.assertEqual(pipeline.provider_chain(),['gemini','cloudflare','openrouter'])
-    def test_primary_success_never_calls_backups(self):
-        with patch('pipeline.gemini_response',return_value=EMPTY),patch('pipeline.groq_response') as groq,patch('pipeline.compatible_response') as backup,patch('pipeline.time.sleep'):
-            pipeline.semantic_hits(SEG,'historia',lambda *a:None)
-            groq.assert_not_called();backup.assert_not_called()
-    def test_order_and_only_pending_block_resumed(self):
-        calls=[]
-        def backup(provider,*args):
-            calls.append(provider)
-            if provider!='openrouter':raise pipeline.QuotaError('quota')
-            return EMPTY
-        with tempfile.TemporaryDirectory() as d,patch('pipeline.gemini_response',side_effect=[EMPTY,pipeline.QuotaError('quota')]) as g,patch('pipeline.groq_response',side_effect=pipeline.QuotaError('quota')),patch('pipeline.compatible_response',side_effect=backup),patch('pipeline.time.sleep'):
-            pipeline.semantic_hits(SEG,'historia',lambda *a:None,Path(d))
-            self.assertEqual(calls,['cloudflare','openrouter'])
-            self.assertEqual(g.call_count,2)
-            pipeline.semantic_hits(SEG,'historia',lambda *a:None,Path(d))
-            self.assertEqual(calls,['cloudflare','openrouter'])
-            self.assertEqual(g.call_count,2)
-    def test_all_exhausted_keeps_failure(self):
-        with patch('pipeline.gemini_response',side_effect=pipeline.QuotaError('quota')),patch('pipeline.groq_response',side_effect=pipeline.QuotaError('quota')),patch('pipeline.compatible_response',side_effect=pipeline.QuotaError('quota')):
-            with self.assertRaisesRegex(pipeline.QuotaError,'No quedan respaldos'):pipeline.semantic_hits(SEG,'x',lambda *a:None)
-    def test_size_splits_without_spending_backup(self):
-        segments=[{'start':0,'end':5,'text':'a'},{'start':5,'end':10,'text':'b'}]
-        with patch('pipeline.gemini_response',side_effect=[pipeline.RequestSizeError(),EMPTY,EMPTY]) as g,patch('pipeline.groq_response') as q,patch('pipeline.time.sleep'):
-            pipeline.semantic_hits(segments,'x',lambda *a:None)
-            self.assertEqual(g.call_count,3);q.assert_not_called()
     def test_paid_openrouter_model_rejected(self):
         with patch.dict(os.environ,{'OPENROUTER_MODEL':'vendor/paid'}):
             with self.assertRaisesRegex(pipeline.ProcessingError,'pago'):pipeline.validate_provider('openrouter')

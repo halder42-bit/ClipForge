@@ -240,13 +240,13 @@ def fallback_ready():
 
 
 def ai_ready():
-    return provider_ready(ai_provider())
+    return bool(provider_chain())
 
 
-def validate_provider(provider):
+def validate_provider(provider, model=None):
     if provider not in DEFAULT_MODELS:
         raise ProcessingError('Proveedor no admitido. Configura AI_PROVIDER con un proveedor disponible.')
-    model=provider_model(provider)
+    model=provider_model(provider) if model is None else model
     if provider=='openrouter' and model!='openrouter/free' and not model.endswith(':free'):
         raise ProcessingError('OPENROUTER_MODEL debe ser openrouter/free o terminar en :free. No se permiten modelos de pago en este respaldo.')
     if provider=='cloudflare':
@@ -437,84 +437,9 @@ def compatible_response(provider, payload, progress, on_usage=None, instructions
                 raise FallbackRequired('No se pudo conectar con '+provider+'.') from None
 
 
-def semantic_hits(segments, criterion, progress, folder=None, usage_update=None):
-    if not ai_ready():raise ProcessingError('Configura la clave del proveedor principal en .env y reinicia el motor.')
-    providers=provider_chain()
-    active_index=0
-    requested=set()
-    def usage_callback(provider):
-        def callback(event):
-            if folder:
-                snapshot=_record_job_usage(folder,provider,event)
-                if usage_update:
-                    try:usage_update(snapshot)
-                    except Exception:pass
-        return callback
-    def checked(raw, group):
-        data=json.loads(raw) if isinstance(raw,str) else raw
-        if not isinstance(data,dict) or not isinstance(data.get('clips'),list):raise ValueError('JSON inválido')
-        hits=[]
-        for h in data['clips']:
-            if not isinstance(h,dict):raise ValueError('Clip inválido')
-            try:a,b=float(h['start']),float(h['end'])
-            except (KeyError,TypeError,ValueError):raise ValueError('Tiempos inválidos') from None
-            if math.isfinite(a) and math.isfinite(b) and group[0]['start']<=a<b<=group[-1]['end']:
-                hits.append({**h,'start':a,'end':b})
-        return {'clips':hits}
-    def ask(group, depth=0):
-        nonlocal active_index
-        # Keep the old serialization/cache keys so completed work survives upgrades.
-        payload=json.dumps({'criterio':criterion,'transcripcion':group},ensure_ascii=False)
-        def cache_path(provider):
-            digest=hashlib.sha256((provider+provider_model(provider)+INSTRUCTIONS+payload).encode()).hexdigest()
-            return Path(folder)/('selection-'+digest+'.json') if folder else None
-        for provider in providers:
-            cached=cache_path(provider)
-            if cached and cached.exists():
-                try:return checked(json.loads(cached.read_text(encoding='utf8')),group)['clips']
-                except (ValueError,OSError,TypeError):pass
-        while True:
-            active=providers[active_index]
-            validate_provider(active)
-            if active in requested:
-                default='65' if active=='groq' else '15' if active=='gemini' else '2'
-                try:delay=float(os.environ.get(active.upper()+'_REQUEST_INTERVAL',default))
-                except ValueError:raise ProcessingError('Intervalo de solicitudes inválido.') from None
-                if not math.isfinite(delay) or not 0<=delay<=300:raise ProcessingError('El intervalo de solicitudes debe estar entre 0 y 300 segundos.')
-                progress(60,f'Esperando {int(delay)} segundos entre solicitudes a {active}…')
-                time.sleep(delay)
-            progress(60,'Consultando '+active.capitalize()+' · selección de momentos…')
-            requested.add(active)
-            try:
-                if active=='gemini':raw=gemini_response(payload,progress,usage_callback(active))
-                elif active=='groq':raw=groq_response(payload,progress,usage_callback(active))
-                else:raw=compatible_response(active,payload,progress,usage_callback(active))
-                try:data=checked(raw,group)
-                except (ValueError,TypeError):raise ProcessingError('La IA devolvió una respuesta inválida. Pulsa Reintentar; se conservan los bloques completados.') from None
-                cached=cache_path(active)
-                if cached:_write_json(cached,data)
-                return data['clips']
-            except RequestSizeError:
-                if len(group)<2 or depth>=8:raise ProcessingError('El bloque mínimo supera el límite del proveedor. Reduce la longitud del criterio.') from None
-                middle=len(group)//2
-                hits=ask(group[:middle],depth+1)+ask(group[middle:],depth+1)
-                cached=cache_path(providers[active_index])
-                if cached:_write_json(cached,{'clips':hits})
-                return hits
-            except (QuotaError,FallbackRequired) as exc:
-                if active_index+1>=len(providers):
-                    raise type(exc)(str(exc)+' No quedan respaldos configurados disponibles. Se guardó el avance; pulsa Reintentar más tarde.') from None
-                active_index+=1
-                progress(60,active.capitalize()+' agotó su cuota o no está disponible. Continuando con '+providers[active_index].capitalize()+' desde el bloque pendiente…')
-    hits=[]
-    last=segments[-1]['end'] if segments else 0
-    starts=list(range(0,math.ceil(last),270))
-    for index,start in enumerate(starts):
-        group=[s for s in segments if s['end']>start and s['start']<start+300]
-        if not group:continue
-        hits.extend(ask(group))
-        progress(60+int(15*(index+1)/max(1,len(starts))),f'Analizando criterio: bloque {index+1} de {len(starts)} ({providers[active_index]})')
-    return hits
+def semantic_hits(segments, criterion, progress, folder=None, usage_update=None, settings=None):
+    from ai_selection import select
+    return select(segments,criterion,progress,folder,usage_update,settings)
 
 
 def error_message(exc, stage):
@@ -630,7 +555,7 @@ def process(folder, config, update):
     segments=[{**s,'start':max(range_start,s['start']),'end':min(range_end,s['end'])}
               for s in segments if s['end']>range_start and s['start']<range_end]
     update(stage='select',progress=60,message='Analizando la transcripción del tramo elegido')
-    hits=keyword_hits(segments,config['criterion']) if config['mode']=='keywords' else semantic_hits(segments,config['criterion'],lambda p,m:update(progress=p,message=m),folder,lambda stats:update(ai_usage=stats))
+    hits=keyword_hits(segments,config['criterion']) if config['mode']=='keywords' else semantic_hits(segments,config['criterion'],lambda p,m:update(progress=p,message=m),folder,lambda stats:update(ai_usage=stats),config.get('ai_options'))
     clips=range_intervals(hits,range_start,range_end,config['minimum'],config['maximum'],config['context'])
     update(stage='export')
     for i,c in enumerate(clips):

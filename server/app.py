@@ -7,6 +7,8 @@ from urllib.parse import urlparse,parse_qs
 from pipeline import process, ai_provider, ai_ready, fallback_ready, provider_chain, provider_ready, provider_model, DEFAULT_MODELS, error_message, safe_detail, usage_snapshot, processing_range
 
 from storage import linked_versions, remove_versions
+from ai_selection import options as ai_options, health_snapshot as ai_health, clear_job_cache
+from pipeline import ProcessingError
 from editing import Editor
 from imports import canonical_url, download_video, run_bounded, Cancelled
 
@@ -183,13 +185,16 @@ class Handler(BaseHTTPRequestHandler):
                         self.wfile.write(chunk); remaining-=len(chunk)
                 return
             except (BrokenPipeError,ConnectionResetError): return
-        if path=='/' or path in ('/app.js','/template-library.js','/studio.js','/timeline-model.js','/studio.css','/theme.js','/editing.js','/storage.js','/style.css','/template-vertical.svg','/fuego-b23.png','/clipforge-source.zip'):
+        if path=='/' or path in ('/app.js','/ai-status.js','/template-library.js','/studio.js','/timeline-model.js','/studio.css','/theme.js','/editing.js','/storage.js','/style.css','/template-vertical.svg','/fuego-b23.png','/clipforge-source.zip'):
             file=Path(__file__).parent.parent/'dist'/('index.html' if path=='/' else path[1:])
-            body=file.read_bytes(); self.send_response(200); self.send_header('Content-Type',{'/':'text/html','/app.js':'text/javascript','/template-library.js':'text/javascript','/studio.js':'text/javascript','/timeline-model.js':'text/javascript','/studio.css':'text/css','/theme.js':'text/javascript','/editing.js':'text/javascript','/storage.js':'text/javascript','/style.css':'text/css','/template-vertical.svg':'image/svg+xml','/fuego-b23.png':'image/png','/clipforge-source.zip':'application/zip'}[path]); self.send_header('Content-Length',str(len(body))); self.end_headers(); self.wfile.write(body); return
+            body=file.read_bytes(); self.send_response(200); self.send_header('Content-Type',{'/':'text/html','/app.js':'text/javascript','/ai-status.js':'text/javascript','/template-library.js':'text/javascript','/studio.js':'text/javascript','/timeline-model.js':'text/javascript','/studio.css':'text/css','/theme.js':'text/javascript','/editing.js':'text/javascript','/storage.js':'text/javascript','/style.css':'text/css','/template-vertical.svg':'image/svg+xml','/fuego-b23.png':'image/png','/clipforge-source.zip':'application/zip'}[path]); self.send_header('Content-Length',str(len(body))); self.end_headers(); self.wfile.write(body); return
         if not self.authorized(): return
         if EDITING.handle(self,'GET',path,q):return
-        if path=='/health':return self.reply({'ok':True,'version':VERSION,'individual_editing':True,'range_selection':True,'semantic':ai_ready(),'provider':ai_provider(),'fallback':','.join(provider_chain()[1:]) or None,'fallbacks':provider_chain()[1:],'url_import':True,'providers':{p:{'configured':provider_ready(p),'model':provider_model(p)} for p in DEFAULT_MODELS},'max_bytes':MAX_BYTES})
+        if path=='/health':return self.reply({'ok':True,'version':VERSION,'individual_editing':True,'range_selection':True,'semantic':ai_ready(),'provider':next(iter(provider_chain()),ai_provider()),'fallback':','.join(provider_chain()[1:]) or None,'fallbacks':provider_chain()[1:],'url_import':True,'providers':{p:{'configured':provider_ready(p),'model':provider_model(p)} for p in DEFAULT_MODELS},'max_bytes':MAX_BYTES})
         if path=='/usage':return self.reply(usage_snapshot())
+        if path=='/ai/status':
+            try:return self.reply(ai_health())
+            except (ValueError,ProcessingError) as exc:return self.reply({'error':str(exc)},400)
         pm=re.fullmatch(r'/previews/([a-f0-9]{32})',path)
         if pm:
             folder=PREVIEW_ROOT/pm[1]; meta=folder/'preview.json'
@@ -207,6 +212,8 @@ class Handler(BaseHTTPRequestHandler):
             job=json.loads((ROOT/m[1]/'job.json').read_text())
             usage_path=ROOT/m[1]/'ai-usage.json'
             if usage_path.exists():job['ai_usage']=json.loads(usage_path.read_text(encoding='utf8'))
+            diagnostics=ROOT/m[1]/'ai-diagnostics.json'
+            if diagnostics.exists():job['ai_diagnostics']=json.loads(diagnostics.read_text(encoding='utf8'))
             return self.reply(job)
         self.reply({'error':'No encontrado'},404)
     def do_POST(self):
@@ -284,12 +291,13 @@ class Handler(BaseHTTPRequestHandler):
             length=int(self.headers.get('Content-Length','0'))
             if not 0<length<=16000:raise ValueError('Solicitud inválida.')
             c=json.loads(self.rfile.read(length)); c['criterion']=str(c['criterion']).strip()
+            if c.get('mode')=='semantic':c['ai_options']=ai_options(c.get('ai_options'))
             if c['mode'] not in ('keywords','semantic') or not 1<=len(c['criterion'])<=2000:raise ValueError('Criterio inválido.')
             for key in ('minimum','maximum','context'):c[key]=float(c[key])
             if not (5<=c['minimum']<=c['maximum']<=300 and 0<=c['context']<=30):raise ValueError('Duraciones inválidas.')
             c['range_start'],c['range_end']=processing_range(c)
             if c.get('language') not in ('es','en','',None):raise ValueError('Idioma inválido.')
-            if c['mode']=='semantic' and not ai_ready():raise ValueError('Configura AI_PROVIDER=gemini y GEMINI_API_KEY en .env y reinicia el motor para usar criterios con IA.')
+            if c['mode']=='semantic' and not ai_ready():raise ValueError('Configura al menos una clave de un proveedor de la cadena en .env y reinicia el motor para usar criterios con IA.')
             # One active upload/analysis to protect the private server from disk exhaustion.
             with LOCK:
                 if any(json.loads(f.read_text())['status'] in ('uploading','queued','running') for f in ROOT.glob('*/job.json')):
@@ -319,7 +327,7 @@ class Handler(BaseHTTPRequestHandler):
                 else:
                     job=save(folder,id=ident,name=str(c.get('name','Stream'))[:200],created=time.time(),status='uploading',progress=0,message='Esperando el archivo',clips=[],config=c)
             self.reply(job,201)
-        except (ValueError,KeyError,TypeError) as e:self.reply({'error':str(e)},400)
+        except (ValueError,KeyError,TypeError,ProcessingError) as e:self.reply({'error':str(e)},400)
     def do_PUT(self):
         ep,eq=self.route()
         if EDITING.handle(self,'PUT',ep,eq):return
@@ -429,6 +437,7 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 versions=linked_versions(EDITING,m[1])
                 remove_versions(versions)
+                clear_job_cache(folder)
                 shutil.rmtree(folder)
             except ValueError as e:return self.reply({'error':str(e)},409)
             except OSError:return self.reply({'error':'No se pudo completar el borrado. Algunas versiones pueden haberse eliminado; revisa los permisos y reintenta.'},500)

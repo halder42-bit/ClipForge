@@ -24,16 +24,6 @@ class RecoveryTests(unittest.TestCase):
             self.assertNotIn('test-secret',req.full_url)
             self.assertEqual(json.loads(req.data)['generationConfig']['responseMimeType'],'application/json')
 
-    @patch.dict(os.environ, {'AI_PROVIDER':'gemini','GEMINI_API_KEY':'test-secret','GEMINI_REQUEST_INTERVAL':'0'})
-    def test_resume_selection_cache_and_validate_timestamps(self):
-        segments=[{'start':0,'end':20,'text':'Una historia.'}]
-        reply=json.dumps({'clips':[{'start':1,'end':12,'title':'Historia'},{'start':-1,'end':1000}]})
-        with tempfile.TemporaryDirectory() as d, patch('pipeline.gemini_response',return_value=reply) as call:
-            first=pipeline.semantic_hits(segments,'historia',lambda *x:None,Path(d))
-            second=pipeline.semantic_hits(segments,'historia',lambda *x:None,Path(d))
-            self.assertEqual(first,second)
-            self.assertEqual(len(first),1)
-            self.assertEqual(call.call_count,1)
 
     @patch.dict(os.environ, {'GEMINI_API_KEY':'test-secret'})
     def test_quota_exhaustion_is_explicit_and_bounded(self):
