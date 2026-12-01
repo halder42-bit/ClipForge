@@ -1,7 +1,7 @@
 # Mejora del editor por fases
 
 Base revisada: 0.13.0, commit 4a289b898f4a888511b1f544e9c2860cf9a2ef46.
-La entrega 0.14.0 implementó la fase 1; la 0.15.0 implementó la fase 2; la 0.16.0 implementó la fase 3; la 0.17.0 incorpora la fase 4 autorizada por el usuario. Esperar la confirmación del
+La entrega 0.14.0 implementó la fase 1; la 0.15.0 implementó la fase 2; la 0.16.0 implementó la fase 3; la 0.17.0 incorporó la fase 4; la 0.18.0 implementa la fase 5 autorizada con «sigue con la fase 5». Esperar la confirmación del
 usuario al final de cada fase antes de iniciar la siguiente.
 
 ## Diagnóstico del código anterior
@@ -83,26 +83,22 @@ sobre voz sintética; la API usa marcas de palabras controladas para ser
 reproducible y no descargar Whisper en cada ejecución de CI. No confundir esas
 pruebas con una validación de reconocimiento sobre los streams del usuario.
 
-## Propuesta para la fase 5 — aún no implementada
+## Decisiones de la fase 5 — implementadas en 0.18.0
 
-| Idea | Estado actual y decisión propuesta |
+| Idea evaluada | Decisión y motivo |
 | --- | --- |
-| Timeouts de 8–15 s | Aplicar 10 s configurables por proveedor y un intento por bloque, con un presupuesto total. Un límite corto puede descartar respuestas útiles si el bloque es demasiado largo; medirlo antes de ajustarlo por proveedor |
-| Varias IAs en paralelo | Usar un respaldo escalonado: iniciar un segundo proveedor si el primero lleva unos 3 s sin respuesta, máximo dos solicitudes en vuelo. Validar JSON, tiempos y contenido antes de elegir ganador. Cancelar una solicitud no garantiza que el proveedor deje de consumir cuota |
-| Circuit breaker | Saltar temporalmente tras fallos consecutivos; respetar Retry-After y usar una prueba de recuperación después del enfriamiento. Una clave inválida debe quedar señalada hasta cambiar configuración |
-| Orden por velocidad/fiabilidad | Medir duración y éxito por proveedor/modelo, guardar una ventana reciente y elegir entre proveedores habilitados. Conservar una preferencia manual |
-| Transcribir una sola vez | Ya hay transcripción local y checkpoints por stream. La selección semántica ya envía texto con tiempos, sin video. Conservarlo y reutilizar también tiempos por palabra donde estén disponibles |
-| Bloques en paralelo | Ya hay ventanas de 5 min con solapamiento, hoy secuenciales. Usar concurrencia pequeña según cuotas; conservar contexto, validar y unir coincidencias para evitar duplicados |
-| Caché | Ya existe dentro de cada trabajo, por proveedor/modelo/instrucciones/criterio/transcripción. Extender reutilización entre análisis del mismo contenido con una huella y parámetros versionados; no reutilizar tras cambiar criterio o modelo |
-| Segundo plano y progreso | Ya existen tareas y progreso. Mostrar preparación, transcripción, bloques completados, espera de proveedor y exportación, sin quedarse en un porcentaje genérico |
-| Modelo rápido y escalado | Usar primero un modelo rápido configurado por el usuario. Escalar únicamente por respuesta inválida o falta de contexto definida explícitamente; no abrir rutas de pago automáticamente |
-| Registro visible | Añadir proveedor, modelo, bloque, inicio, duración, caché, resultado, motivo de fallo y siguiente decisión; ocultar claves y cabeceras de autorización |
+| Timeouts de 8–15 s | 10 s por defecto, configurables por trabajo y proveedor. Un intento HTTP por bloque/modelo; 40 s de presupuesto total. Evita acumular los 120 s y las esperas anteriores |
+| Varias IAs en paralelo | Respaldo escalonado tras 3 s en modo Rápido, máximo dos solicitudes en total. Cancela las restantes al obtener una respuesta válida. Ahorro espera cada intento; con un bloque simultáneo usa una única solicitud |
+| Circuit breaker | Pausa 60 s tras dos fallos seguidos o inmediatamente por cuota; respeta Retry-After. Rechazos de clave/modelo se omiten hasta cambiar configuración. La recuperación se prueba con una solicitud real, sin gastar una sonda aparte |
+| Velocidad/fiabilidad | Ventana de 20 resultados por proveedor/modelo; prioridad según latencia de éxitos y proporción de fallos. Conserva orden manual. No se prometen tiempos reales hasta medir cada cuenta |
+| Transcripción única | Whisper sigue local, con checkpoints por trabajo/rango. Todos los respaldos reutilizan el mismo texto con tiempos. No se envía video ni se añade transcripción remota |
+| Bloques paralelos | Ventanas de 180 s con solapamiento de 20 s y concurrencia 1–2. Valida límites de tiempos, reúne resultados en orden y conserva la unión/división de coincidencias existente |
+| Caché | Selección reutilizable por texto/tiempos/criterio/modelo/instrucciones, 7 días. Checkpoints de trabajo conservados. No hay caché global de transcripciones: una nueva subida sigue siendo otro trabajo |
+| Progreso | Mantiene tareas en segundo plano; muestra transcripción local, bloques completados, proveedor consultado y exportación. Log persistente accesible al reabrir |
+| Modelo rápido/potente | Modelo de selección configurable, conservando los existentes. Escalado opcional y explícito solo tras respuestas inválidas. Una lista vacía válida no justifica gastar otra llamada ni usar un modelo de pago |
+| Registro | Hora, modelo, proveedor, bloque, duración, errores, cancelación, caché y elección. Máximo 400 entradas persistentes, últimas 100 en pantalla; claves y autorizaciones ocultas |
 
-Primera implementación recomendada: timeout único corto, circuit breaker,
-registro y medición. Con esos datos introducir el respaldo escalonado y la
-concurrencia por bloques, sin disparar solicitudes contra los cuatro proveedores
-para cada bloque.
-
+El límite de dos solicitudes es global al trabajo y se comparte entre bloques y respaldos; se permite una solicitud activa por proveedor. No se lanza la cadena completa en paralelo. Cancelar cierra la conexión local; el proveedor puede haber consumido cuota, y no se inventa un contador de tokens cuando no existe respuesta con metadatos.
 
 ## Fase 2 — 0.15.0
 
@@ -213,4 +209,39 @@ Los estilos se construyen en la timeline con sus pistas y recursos. Las capas co
 7. Cerrar y reabrir ambos clips, retomar sus borradores independientes y revisar el MP4 de cada uno. Probar también una ventana estrecha.
 8. Si un recurso desapareció externamente, la tarjeta y el error deben nombrarlo antes del análisis. No borrar archivos de producción para probarlo: la regresión automatizada usa datos temporales.
 
-Fase 5 pendiente de confirmación. Las mejoras de proveedores permanecen como propuesta en el apartado correspondiente.
+La fase 5 fue autorizada posteriormente; se detalla a continuación.
+
+
+## Fase 5 — 0.18.0
+
+La selección semántica usa ahora un transporte HTTP asíncrono cancelable, sin reintentos ocultos. Conserva la interfaz de pipeline y sus checkpoints, el procesamiento de coincidencias y la exportación. Las rutas del editor no cambian. La configuración se valida antes de crear el trabajo y queda guardada para reintentos. Las claves permanecen en el motor; el estado de salud usa una huella de clave/modelo que nunca se entrega al navegador.
+
+Una respuesta HTTP exitosa no basta: debe contener JSON completo, lista de clips y tiempos dentro del bloque. Una respuesta inválida prueba otro proveedor; un HTTP 413 subdivide el texto dentro del presupuesto de espera original. Los bloques terminados se guardan antes de continuar; un fallo no los borra. El registro conserva intentos anteriores al reintentar.
+
+### Archivos de la fase 5
+
+| Archivo | Cambio |
+|---|---|
+| server/ai_selection.py | Solicitudes cancelables, límites, respaldo escalonado, orden medido, circuito, caché, validación y diagnóstico |
+| server/pipeline.py | Integra el selector; reutiliza transcripción local y lógica de exportación |
+| server/app.py | Opciones por trabajo, estado autenticado, diagnóstico persistente y limpieza de caché al borrar stream |
+| server/check_providers.py, server/requirements.txt | Diagnóstico con límites cortos; dependencia HTTPX explícita |
+| dist/ai-status.js | Controles, mediciones, etapas y registro de intentos, con texto seguro |
+| dist/app.js, dist/index.html, dist/style.css | Integración con subida, polling, historial, errores y diseño adaptable |
+| server/test_ai_selection.py | Temporizadores, carrera/cancelación, concurrencia, cuotas, circuito, caché, API autenticada, transportes y CLI sin llamadas reales |
+| server/test_fallback.py, server/test_providers.py, server/test_recovery.py | Mantienen pruebas de transportes del editor; escenarios semánticos trasladados al selector nuevo |
+| test_ai_frontend.cjs, test_ai_browser.cjs, .github/workflows/tests.yml | Contrato y navegador real con respuestas controladas; regresión existente conservada |
+| .env.example, VERSION, README.md, CHANGELOG.md, ACTUALIZAR-WINDOWS.md, docs/estado-proyecto.md, docs/fases-editor.md | Versión 0.18.0, controles, límites, recuperación y aceptación |
+
+### Pruebas de aceptación de la fase 5
+
+1. Actualizar, recargar con Ctrl+F5 y comprobar 0.18.0 en motor e interfaz. Conservar `.env` y volúmenes.
+2. Abrir Crear clips → Velocidad y respaldos de IA. Revisar 10 s, modo Rápido, orden adaptativo y 2 bloques. Comprobar que aparecen únicamente proveedores configurados, sin claves.
+3. Elegir un tramo corto con voz. Crear clips por criterio. Ver primero la transcripción local y después el contador de bloques, proveedores y exportación.
+4. Abrir Ver registro: cada intento muestra duración, modelo y resultado. Si un proveedor ya está sin cuota o falla naturalmente, debe mostrarse el error y continuar con otro; no invalidar claves de producción para ensayar fallos.
+5. Si todos fallan, comprobar el mensaje real y el botón Reintentar. Esperar al enfriamiento y reintentar: debe reutilizar transcripción y bloques terminados. Cerrar/reabrir desde Mis streams debe conservar registro y progreso.
+6. Crear otro análisis en modo Ahorro y 1 bloque. El registro no debe mostrar dos solicitudes en carrera. Revisar los tiempos reales de la cuenta antes de subir/bajar el límite.
+7. Comprobar cache en un reintento o análisis idéntico: aparecen entradas Reutilizado de caché sin consumir otra solicitud. Cambiar criterio/modelo debe exigir nuevas selecciones; subir otra vez el archivo crea un trabajo y transcripción independientes.
+8. Abrir un clip existente, aplicar Clips Fuego Sencillos y revisar el resultado con cortes/subtítulos/logo. El editor y las plantillas deben conservar las funciones de las fases anteriores.
+
+Las pruebas automatizadas simulan latencias y respuestas de proveedores y prueban el flujo de UI con datos controlados: no certifican la rapidez, cuotas ni calidad de las cuentas reales del usuario. La precisión de los clips requiere revisar su contenido. No se promete que un stream completo termine en 10 s. Volver a v0.17.0 conserva datos y recupera el selector previo.

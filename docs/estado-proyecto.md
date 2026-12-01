@@ -1,6 +1,16 @@
-# Estado de ClipForge — 0.17.0
+# Estado de ClipForge — 0.18.0
 
 Base de esta entrega: main 0.16.0, commit d7cc8f903e8bb71cfcfc7a349aa26cbc7209f398.
+
+## Entrega 0.18.0 — Fase 5
+
+Autorizada con «sigue con la fase 5». El selector anterior acumulaba timeouts de 120 s, reintentos y pausas fijas de 15/65 s. Se sustituye por HTTP asíncrono cancelable: 10 s por intento, presupuesto de 40 s por bloque, respaldo escalonado tras 3 s en modo Rápido y modo Ahorro opcional. Máximo dos solicitudes globales y una por proveedor; uno o dos bloques simultáneos.
+
+Estado persistente por proveedor/modelo, prioridad medida, enfriamiento tras fallos y Retry-After; errores de autenticación/configuración señalados hasta cambiar clave/modelo. JSON y tiempos se validan antes de aceptar un resultado. El escalado de modelo es opcional y explícito. No se cambian claves ni modelos existentes y no se habilitan rutas de pago nuevas.
+
+La web ofrece controles antes de crear el trabajo, diagnóstico por bloque y tiempos/estado de proveedores. El registro permanece al reintentar y reabrir. Whisper y sus checkpoints permanecen locales, una transcripción por trabajo/rango. Los proveedores reciben texto con tiempos. La caché de selección se comparte entre trabajos idénticos y se limpia por caducidad y al eliminar el stream; no se añade caché global de audio o transcripciones.
+
+Validación: escenarios controlados de timeout/cancelación, JSON inválido, cuotas, autenticación, recuperación, orden adaptativo, concurrencia, caché, API autenticada, transporte y UI. La regresión completa y los recorridos de navegador se ejecutan en GitHub Actions antes de integrar. No se usan claves reales ni se evalúa calidad semántica de streams privados. Pendiente de aceptación en Windows con un tramo del usuario. Código y datos compatibles con rollback a v0.17.0; no hay migración de plantillas.
 
 ## Entrega 0.17.0 — Fase 4
 
@@ -8,7 +18,7 @@ Autorizada con «vamos para la fase 4». Biblioteca gráfica ampliada: portadas 
 
 Antes de analizar silencios se consulta la receta vigente y su disponibilidad. Si un recurso desapareció fuera de la app, el usuario ve cuál falta y puede editar la receta. Se conserva la composición v2 y su adaptación proporcional; la ruta de render directo respeta también el volumen original de la plantilla. No se cambia el análisis de IA ni se migra la biblioteca.
 
-Validación: API de recursos disponibles/ausentes, receta actualizada/eliminada, volumen e instanciación; exportación real con FFmpeg; navegador para portadas, búsqueda, filtros, borrado confirmado y aplicación multipista a otro clip tras sus propios silencios. Los trabajos de análisis/render del navegador usan respuestas controladas; las pruebas del motor sí exportan medios sintéticos. Consultar checks y capturas del commit entregado en GitHub Actions. Pendiente de aceptación en Windows con el contenido del usuario. Esperar confirmación antes de la fase 5.
+Validación: API de recursos disponibles/ausentes, receta actualizada/eliminada, volumen e instanciación; exportación real con FFmpeg; navegador para portadas, búsqueda, filtros, borrado confirmado y aplicación multipista a otro clip tras sus propios silencios. Los trabajos de análisis/render del navegador usan respuestas controladas; las pruebas del motor sí exportan medios sintéticos. Consultar checks y capturas del commit entregado en GitHub Actions. Pendiente de aceptación en Windows con el contenido del usuario. La fase 5 fue autorizada posteriormente; véase 0.18.0.
 
 ## Entrega 0.16.0 — Fase 3
 

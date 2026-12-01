@@ -26,6 +26,7 @@ jobs:
         run: python -m compileall -q server
       - name: Check JavaScript syntax
         run: |
+          node --check dist/ai-status.js
           node --check dist/app.js
           node --check dist/editing.js
           node --check dist/studio.js
@@ -39,6 +40,7 @@ jobs:
         run: python -m unittest discover -s server -v
       - name: Run frontend contract tests
         run: |
+          node test_ai_frontend.cjs
           node test_frontend.cjs
           node test_editing_frontend.cjs
           node test_storage_frontend.cjs
@@ -54,6 +56,9 @@ jobs:
       - name: Check full-window studio in a real browser
         if: ${{ !cancelled() && steps.browser_deps.outcome == 'success' }}
         run: node test_studio_browser.cjs
+      - name: Check AI status in a real browser
+        if: ${{ !cancelled() && steps.browser_deps.outcome == 'success' }}
+        run: node test_ai_browser.cjs
       - name: Save browser screenshots
         if: always()
         uses: actions/upload-artifact@v4

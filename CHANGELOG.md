@@ -1,5 +1,16 @@
 # Historial de versiones
 
+## 0.18.0 — Fase 5: selección de IA y respaldos medidos
+
+- Intentos cancelables de 10 s, presupuesto de 40 s por bloque y sin pausas fijas de 15/65 s ni reintentos ocultos del SDK.
+- Modo Rápido con respaldo a partir de 3 s, modo Ahorro y hasta dos bloques/solicitudes simultáneos.
+- Orden por velocidad/fiabilidad medidos, enfriamiento tras fallos, respeto de Retry-After y bloqueo visible de claves/modelos rechazados.
+- JSON y tiempos validados antes de elegir ganador; modelo opcional de escalado explícito.
+- Transcripción siempre local, reutilizada en los reintentos del trabajo; a los proveedores se envía solo texto y tiempos.
+- Caché de selección entre trabajos y registro persistente de proveedores, modelos, tiempos, errores y cancelaciones; limpieza asociada al borrado del stream.
+- Controles de velocidad y registro en la interfaz; diagnóstico CLI usa los mismos límites.
+- Compatibilidad con editor/plantillas 0.17.0, sin migración de datos. Pruebas con proveedores controlados, sin gastar cuotas reales.
+
 ## 0.17.0 — Fase 4: biblioteca gráfica de plantillas
 
 - Tarjetas con portada o esquema de composición para recetas sin imagen, búsqueda por nombre y filtros de plantillas personales/incluidas.
