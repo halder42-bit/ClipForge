@@ -4,8 +4,8 @@
   const fields={strategy:'aiStrategy',order:'aiOrder',timeout:'aiTimeout',workers:'aiWorkers'};
   const labels={running:'Consultando',selected:'Respuesta elegida',valid:'Respuesta válida',cache:'Reutilizado de caché',
     timeout:'Tiempo agotado',quota:'Cuota / límite',connection:'Fallo de conexión',transient:'Fallo temporal',
-    config:'Revisar configuración',invalid:'Respuesta inválida',cancelled:'Solicitud cancelada',skipped:'Proveedor omitido',
-    split:'Bloque dividido',budget:'Límite total alcanzado',interrupted:'Intento interrumpido'};
+    config:'Revisar configuración',request:'Solicitud rechazada',invalid:'Respuesta inválida',cancelled:'Solicitud cancelada',skipped:'Proveedor omitido',
+    waiting:'Esperando al proveedor',resumed:'Pausa terminada',split:'Bloque dividido',budget:'Límite total alcanzado',interrupted:'Intento interrumpido'};
   const stages={probe:'Comprobando el video',model:'Cargando transcripción local',transcribe:'Transcribiendo en tu equipo',
     select:'Seleccionando momentos con IA',export:'Exportando los clips',complete:'Análisis terminado'};
   let lastRefresh=0,refreshing=false,initialized=false,dirty=false,healthData=null;
@@ -30,14 +30,14 @@
       initialized=true;
     }
     explain();
-    byId('aiLimitsHint').textContent=`Límite total de espera: ${data.block_budget??40} s por bloque. La transcripción se hace una vez por trabajo y se reutiliza al reintentar. A las IAs solo llega texto con tiempos.`;
+    byId('aiLimitsHint').textContent=`Consultas: hasta ${data.block_budget??40} s por bloque. Si las IAs están en pausa, se espera hasta ${data.cooldown_wait??120} s adicionales para reanudar automáticamente. La transcripción local y los bloques completados se reutilizan al reintentar. A las IAs solo llega texto con tiempos.`;
     const list=byId('aiProviderHealth');list.replaceChildren();
     if(!data.providers?.length){list.append(node('p','Configura al menos una clave de proveedor en el motor.'));return;}
     for(const p of data.providers){
       const item=node('article','', 'ai-provider');
       item.append(node('strong',p.provider+(p.strong?' · escalado opcional':'')),node('small',p.model));
       const wait=Math.max(0,Math.ceil((p.retry_at||0)-Date.now()/1000));
-      const status=p.blocked?'Revisa la clave o el modelo y reinicia el motor':wait?`En pausa · reintento en ${wait} s`:'Disponible';
+      const status=p.blocked?'Revisa la clave o el modelo. Reintentar vuelve a comprobar el proveedor':wait?`En pausa · reintento en ${wait} s`:'Disponible';
       item.append(node('span',status,p.blocked||wait?'ai-warning':''));
       item.append(node('small',p.samples?`${seconds(p.seconds)} de media · ${Math.round(p.success_rate*100)}% de respuestas válidas · ${p.samples} intentos medidos`:'Aún sin mediciones'));
       if(p.last_error){const detail=node('details','');detail.append(node('summary','Último fallo'),node('p',p.last_error));item.append(detail);}
@@ -57,7 +57,11 @@
     if(!semantic){clear();return;}
     byId('aiLogPanel').classList.toggle('hidden',!byId('history').classList.contains('hidden'));
     byId('aiLogTitle').textContent='Análisis de IA · '+(job.name||'Stream');
-    const status=job.status==='failed'?'Análisis detenido':stages[job.stage]||'Preparando análisis';
+    const waiting=job.status==='running'&&job.stage==='select'&&data?.waiting?.length?data.waiting:[];
+    const next=waiting.length?Math.min(...waiting.map(w=>w.retry_at)):0;
+    const status=job.status==='failed'?'Análisis detenido':next
+      ?`Pausa temporal de IA · reanudación automática en ${Math.max(0,Math.ceil(next-Date.now()/1000))} s`
+      :stages[job.stage]||'Preparando análisis';
     byId('aiLogSummary').textContent=status+(data?` · ${data.completed||0}/${data.total||0} bloques completados`:' · la transcripción permanece local');
     byId('aiLogSummary').classList.toggle('ai-warning',job.status==='failed');
     const events=data?.events||[],rows=byId('aiLogRows');rows.replaceChildren();

@@ -1,5 +1,14 @@
 # Historial de versiones
 
+## 0.18.1 — Recuperación del análisis de IA
+
+- Corrige el reintento que fallaba de inmediato al reutilizar todos los proveedores en pausa o bloqueados.
+- Espera temporal visible y acotada (120 s adicionales por bloque), reanudación automática y máximo de una recuperación por proveedor/modelo después del primer intento. Se mantienen los intentos HTTP de 10 s y el límite de dos solicitudes simultáneas.
+- Reintentar vuelve a comprobar configuraciones rechazadas, incluidas las heredadas de 0.18.0, sin borrar Retry-After, mediciones, transcripciones ni selecciones guardadas.
+- HTTP 400/422 se registra como solicitud rechazada, sin desactivar indefinidamente el proveedor. Los errores finales muestran el motivo y tiempo restante por proveedor.
+- Regresión del caso 18/46: reutiliza los 18 bloques y consulta solo los 28 pendientes. Pruebas de HTTP autenticado, recuperación, cuotas largas, cancelación, concurrencia y cuenta atrás en la interfaz con proveedores controlados.
+- Parche compatible con 0.18.0, sin migrar datos ni cambiar modelos, claves o políticas de pago.
+
 ## 0.18.0 — Fase 5: selección de IA y respaldos medidos
 
 - Intentos cancelables de 10 s, presupuesto de 40 s por bloque y sin pausas fijas de 15/65 s ni reintentos ocultos del SDK.

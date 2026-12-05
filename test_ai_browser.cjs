@@ -36,10 +36,25 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),asse
   state({status:'failed',stage:'select',message:'No quedan respaldos disponibles.',error_detail:'HTTP 429'},{completed:1,total:2,events});await page.evaluate(()=>poll());
   assert.match(await page.locator('#notice').textContent(),/No quedan respaldos/);assert.match(await page.locator('#aiLogSummary').textContent(),/detenido/);await page.locator('#retry').waitFor({state:'visible'});
   assert.equal(await page.locator('#aiLogRows img').count(),0);assert.equal(await page.evaluate(()=>window.injected),undefined);
+  // The button resumes the same job and makes the temporary wait visible.
+  let retries=0;
+  await page.route(/\/jobs\/[a-f0-9]{32}\/retry$/,async route=>{
+   assert.equal(route.request().url().split('/').at(-2),id);retries++;
+   events.push({id:'4',block:2,provider:'groq',status:'waiting',started:Date.now()/1000,reason:'Pausa temporal del proveedor'});
+   state({status:'running',stage:'select',progress:67,message:'Pausa temporal de IA'},{completed:1,total:2,waiting:[{provider:'groq',block:2,retry_at:Date.now()/1000+60}],events});
+   await route.fulfill({contentType:'application/json',body:'{"ok":true}'});
+  });
+  await page.locator('#retry').click();
+  await page.waitForFunction(()=>document.getElementById('aiLogSummary').textContent.includes('reanudación automática'));
+  assert.equal(retries,1);assert.equal(await page.locator('#failureActions').isVisible(),false);
+  assert.equal(await page.locator('#notice').textContent(),'');
+  assert.match(await page.locator('#aiLogRows').textContent(),/Esperando al proveedor/);
+  await page.screenshot({path:'test-artifacts/ai-retry-wait.png'});
+  events.at(-1).status='resumed';events.at(-1).seconds=60;
   // A completed historical job still exposes its diagnostics on reopen/reload.
   state({status:'complete',stage:'complete',progress:100,clips:[],message:'Sin coincidencias.'},{completed:2,total:2,events});
   await page.evaluate(()=>poll());await page.reload();await page.waitForFunction(()=>document.getElementById('aiLogSummary').textContent.includes('Análisis terminado'));
-  await page.locator('#aiLogDetails summary').click();assert.equal(await page.locator('#aiLogRows tr').count(),3);
+  await page.locator('#aiLogDetails summary').click();assert.equal(await page.locator('#aiLogRows tr').count(),4);
   await page.setViewportSize({width:390,height:844});await page.locator('#aiLogPanel').scrollIntoViewIfNeeded();await page.screenshot({path:'test-artifacts/ai-log-mobile.png'});
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
   await page.locator('#keywords').click();assert.equal(await page.locator('#aiSettings').isVisible(),false);assert.deepEqual(errors,[]);

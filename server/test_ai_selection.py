@@ -21,7 +21,7 @@ ENV={'AI_PROVIDER':'gemini','AI_FALLBACK_PROVIDERS':'groq,cloudflare,openrouter'
      'GEMINI_API_KEY':'gemini-test-secret','GROQ_API_KEY':'groq-test-secret',
      'CLOUDFLARE_ACCOUNT_ID':'a'*32,'CLOUDFLARE_API_TOKEN':'cf-test-secret','OPENROUTER_API_KEY':'or-test-secret',
      'AI_SELECTION_STRATEGY':'economy','AI_SELECTION_ORDER':'configured','AI_SELECTION_WORKERS':'1',
-     'AI_SELECTION_BLOCK_SECONDS':'300','AI_SELECTION_HEDGE_SECONDS':'.1'}
+     'AI_SELECTION_BLOCK_SECONDS':'300','AI_SELECTION_HEDGE_SECONDS':'.1','AI_SELECTION_COOLDOWN_WAIT':'0'}
 SEG=[{'start':0,'end':10,'text':'Primera historia'}, {'start':310,'end':320,'text':'Segunda historia'}, {'start':610,'end':620,'text':'Tercera historia'}]
 EMPTY='{"clips":[]}'
 
@@ -105,6 +105,106 @@ class SelectionTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([x[0] for x in self.calls],['gemini','groq','gemini','groq','groq'])
         self.assertGreater(a.health_snapshot()['providers'][0]['retry_at'],time.time())
         self.assertEqual(engine.state(engine.providers[0])['consecutive'],2)
+
+    async def test_18_of_46_blocks_resume_during_cooldown_without_repeating_completed_calls(self):
+        segments=[{'start':i*160+30,'end':i*160+40,'text':f'Historia {i}'} for i in range(46)]
+        async def limited(row,data):
+            if data['transcripcion'][0]['start']<18*160:return EMPTY
+            raise a.Failure('quota',row['provider']+' HTTP 429',429,1)
+        with patch.dict(os.environ,{'AI_SELECTION_BLOCK_SECONDS':'180'}):
+            with self.assertRaises(p.QuotaError):await self.run_selection(limited,segments)
+            data=json.loads((self.folder/'ai-diagnostics.json').read_text())
+            self.assertEqual((data['completed'],data['total']),(18,46))
+            saved={f.name:f.read_bytes() for f in self.folder.glob('selection-*.json')}
+            self.assertEqual(len(saved),18)
+            self.calls.clear();self.progress.clear()
+            async def recovered(row,data):return EMPTY
+            with patch.dict(os.environ,{'AI_SELECTION_COOLDOWN_WAIT':'3'}):
+                _,engine=await self.run_selection(recovered,segments)
+        self.assertEqual((engine.completed,engine.total),(46,46))
+        self.assertEqual(len(self.calls),28)
+        self.assertTrue(all(c[2]['transcripcion'][0]['start']>=18*160 for c in self.calls))
+        self.assertTrue(any('18/46' in msg and 'pausa temporal' in msg for _,msg in self.progress))
+        self.assertTrue(any(e['status']=='resumed' for e in self.events()))
+        self.assertEqual(json.loads((self.folder/'ai-diagnostics.json').read_text())['waiting'],[])
+        for name,content in saved.items():self.assertEqual((self.folder/name).read_bytes(),content)
+
+    async def test_auto_recovery_has_one_retry_and_a_separate_bounded_wait_budget(self):
+        with patch.dict(os.environ,{'AI_FALLBACK_PROVIDERS':'','AI_SELECTION_COOLDOWN_WAIT':'3','AI_SELECTION_BLOCK_BUDGET':'1'}):
+            async def limited(row,data):raise a.Failure('quota','HTTP 429',429,1)
+            started=time.monotonic()
+            with self.assertRaisesRegex(p.QuotaError,'gemini.*próximo intento'):
+                await self.run_selection(limited,SEG[:1])
+            self.assertEqual(len(self.calls),2)
+            self.assertGreaterEqual(time.monotonic()-started,1)
+            self.assertLess(time.monotonic()-started,2.8)
+
+    async def test_long_retry_after_is_preserved_and_error_explains_when_to_retry(self):
+        with patch.dict(os.environ,{'AI_FALLBACK_PROVIDERS':'','AI_SELECTION_COOLDOWN_WAIT':'1'}):
+            async def limited(row,data):raise a.Failure('quota','HTTP 429: daily limit',429,3600)
+            with self.assertRaisesRegex(p.QuotaError,'gemini.*en pausa.*daily limit'):
+                await self.run_selection(limited,SEG[:1])
+            before=json.loads((self.root/'ai-provider-health.json').read_text())
+            a.prepare_retry()
+            self.assertEqual(json.loads((self.root/'ai-provider-health.json').read_text()),before)
+            with self.assertRaisesRegex(p.QuotaError,'próximo intento en'):
+                await self.run_selection(limited,SEG[:1])
+            self.assertEqual(len(self.calls),1)
+
+    async def test_manual_retry_probes_legacy_config_block_once_without_erasing_history(self):
+        with patch.dict(os.environ,{'AI_FALLBACK_PROVIDERS':''}):
+            async def rejected(row,data):raise a.Failure('config','HTTP 401: gemini-test-secret',401)
+            with self.assertRaises(p.QuotaError):await self.run_selection(rejected,SEG[:1])
+            with self.assertRaisesRegex(p.QuotaError,'HTTP 401') as error:await self.run_selection(rejected,SEG[:1])
+            self.assertNotIn('gemini-test-secret',str(error.exception));self.assertEqual(len(self.calls),1)
+            a.prepare_retry()
+            with self.assertRaises(p.QuotaError):await self.run_selection(rejected,SEG[:1])
+            self.assertEqual(len(self.calls),2)
+            self.assertTrue(a.health_snapshot()['providers'][0]['blocked'])
+            self.assertEqual(a.health_snapshot()['providers'][0]['samples'],2)
+            a.prepare_retry()
+            async def recovered(row,data):return EMPTY
+            await self.run_selection(recovered,SEG[:1])
+            self.assertEqual(len(self.calls),3)
+            self.assertFalse(a.health_snapshot()['providers'][0]['blocked'])
+
+    async def test_parallel_waiters_recover_with_only_one_request_per_provider(self):
+        active=0;maximum=0;count=0
+        async def answer(row,data):
+            nonlocal active,maximum,count
+            active+=1;maximum=max(maximum,active);count+=1
+            try:
+                if count==1:raise a.Failure('quota','HTTP 429',429,1)
+                await asyncio.sleep(.02)
+                return EMPTY
+            finally:active-=1
+        with patch.dict(os.environ,{'AI_FALLBACK_PROVIDERS':'','AI_SELECTION_COOLDOWN_WAIT':'3'}):
+            _,engine=await self.run_selection(answer,SEG[:2],settings={'workers':2})
+        self.assertEqual(maximum,1);self.assertEqual(engine.completed,2);self.assertEqual(count,3)
+        self.assertEqual(engine.inflight,0);self.assertEqual(engine.waiting,{})
+
+    async def test_cancellation_cleans_visible_wait_without_resetting_rate_limit(self):
+        with patch.dict(os.environ,{'AI_FALLBACK_PROVIDERS':'','AI_SELECTION_COOLDOWN_WAIT':'3'}):
+            waiting=asyncio.Event()
+            engine=a.Selection(self.folder,lambda n,m:waiting.set() if 'pausa temporal' in m else None,None)
+            engine.record(engine.providers[0],.1,a.Failure('quota','HTTP 429',429,2))
+            task=asyncio.create_task(engine.run(SEG[:1],'x'))
+            await asyncio.wait_for(waiting.wait(),1)
+            self.assertTrue(json.loads((self.folder/'ai-diagnostics.json').read_text())['waiting'])
+            task.cancel()
+            with self.assertRaises(asyncio.CancelledError):await task
+            self.assertEqual(engine.waiting,{});self.assertEqual(engine.inflight,0)
+            self.assertTrue(any(e['status']=='interrupted' for e in self.events()))
+            self.assertGreater(engine.state(engine.providers[0])['retry_at'],time.time())
+
+    async def test_request_error_does_not_permanently_disable_provider_for_other_blocks(self):
+        async def answer(row,data):
+            if row['provider']=='gemini' and data['transcripcion'][0]['start']==0:
+                raise a.Failure('request','HTTP 400: invalid request',400)
+            return EMPTY
+        await self.run_selection(answer)
+        self.assertEqual([x[0] for x in self.calls],['gemini','groq','gemini','gemini'])
+        self.assertFalse(a.health_snapshot()['providers'][0]['blocked'])
 
     async def test_first_valid_hedge_cancels_slow_request_and_counts_actual_usage(self):
         cancelled=[]
@@ -230,7 +330,7 @@ class SelectionTests(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(await a.request(client,row,'transcripción con tiempos',1,lambda pr,e:events.append(e)),EMPTY)
                 self.assertEqual(events[0]['total_tokens'],12)
         row=a.candidates()[0]
-        for code,kind in [(401,'config'),(429,'quota'),(413,'size'),(503,'transient')]:
+        for code,kind in [(400,'request'),(422,'request'),(408,'transient'),(401,'config'),(403,'config'),(404,'config'),(429,'quota'),(413,'size'),(503,'transient')]:
             async with httpx.AsyncClient(transport=httpx.MockTransport(lambda req:httpx.Response(code,json={'error':{'message':ENV['GEMINI_API_KEY']}},headers={'Retry-After':'180'}))) as client:
                 with self.assertRaises(a.Failure) as error:await a.request(client,row,'text',1,lambda *x:None)
                 self.assertEqual(error.exception.kind,kind);self.assertEqual(error.exception.retry_after,180)
@@ -292,6 +392,31 @@ class SelectionApiTests(unittest.TestCase):
                 job=req('/jobs','POST',config);self.assertEqual(job['config']['ai_options']['timeout'],8)
                 folder=app.ROOT/job['id'];a.write(folder/'ai-diagnostics.json',{'events':[{'provider':'gemini','status':'timeout','seconds':8}]})
                 self.assertEqual(req('/jobs/'+job['id'])['ai_diagnostics']['events'][0]['seconds'],8)
+                # A real retry request uses saved transcripts and cached block 1.
+                (folder/'source.video').write_bytes(b'existing uploaded source')
+                a.write(folder/'transcript.json',SEG)
+                engine=a.Selection(folder,lambda *x:None,None)
+                payload=json.dumps({'criterio':'historia','transcripcion':[{**SEG[0],'start':0.0}]},ensure_ascii=False)
+                engine.save_cache(engine.providers[0],payload,[])
+                saved={f.name:f.read_bytes() for f in folder.glob('selection-*.json')}
+                engine.record(engine.providers[0],.1,a.Failure('config','HTTP 401',401))
+                engine.record(engine.providers[1],.1,a.Failure('quota','HTTP 429',429,180))
+                quota_until=engine.state(engine.providers[1])['retry_at']
+                app.save(folder,status='failed',stage='select')
+                with patch('pipeline.probe',return_value=700),patch('pipeline.load_whisper_model',side_effect=AssertionError('Must reuse transcript')),patch('ai_selection.request',new=AsyncMock(return_value=EMPTY)) as transport:
+                    with self.assertRaises(HTTPError) as error:req('/jobs/'+job['id']+'/retry','POST',auth=False)
+                    self.assertEqual(error.exception.code,401)
+                    req('/jobs/'+job['id']+'/retry','POST')
+                    for _ in range(100):
+                        finished=req('/jobs/'+job['id'])
+                        if finished['status'] in ('complete','failed'):break
+                        time.sleep(.02)
+                    self.assertEqual(finished['status'],'complete',finished)
+                    self.assertEqual(transport.await_count,2)
+                    self.assertTrue(all(json.loads(c.args[2])['transcripcion'][0]['start']>0 for c in transport.call_args_list))
+                self.assertEqual(json.loads((app.ROOT/'ai-provider-health.json').read_text())[a.identity(engine.providers[1])]['retry_at'],quota_until)
+                for name,content in saved.items():self.assertEqual((folder/name).read_bytes(),content)
+                self.assertEqual(json.loads((folder/'transcript.json').read_text()),SEG)
                 cache=app.ROOT/'analysis-cache'/'selection'/('a'*64+'.json');a.write(cache,{'clips':[]});a.write(folder/'ai-cache-keys.json',[cache.name,'../escape.json'])
                 req('/jobs/'+job['id'],'DELETE');self.assertFalse(cache.exists())
                 config['ai_options']['timeout']=0

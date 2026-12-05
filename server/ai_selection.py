@@ -100,7 +100,24 @@ def health_snapshot():
             'last_error': stats.get('last_error','')})
     return {'options': options(), 'providers': out, 'max_requests': 2,
             'hedge_seconds': number('AI_SELECTION_HEDGE_SECONDS',3,.1,30),
-            'block_budget': number('AI_SELECTION_BLOCK_BUDGET',40,1,180)}
+            'block_budget': number('AI_SELECTION_BLOCK_BUDGET',40,1,180),
+            'cooldown_wait': number('AI_SELECTION_COOLDOWN_WAIT',120,0,300)}
+
+
+def prepare_retry():
+    """Explicit retry permits a fresh config check, never bypassing rate limits.
+
+    Called under the job lock while no analysis is active. Checkpoints stay intact.
+    """
+    path=root()/'ai-provider-health.json'
+    health=p._read_json(path,{})
+    changed=False
+    for row in candidates():
+        state=health.get(identity(row),{})
+        if state.get('blocked'):
+            state.update(blocked=False,consecutive=0)
+            changed=True
+    if changed:write(path,health)
 
 
 class Failure(Exception):
@@ -182,7 +199,9 @@ async def request(client, row, payload, timeout, on_usage):
                 except (ValueError, UnicodeError):data={}
                 if not isinstance(data,dict):raise Failure('invalid','El proveedor devolvió un JSON inesperado.',code)
                 if code>=400:
-                    kind='quota' if code in (402,429) else 'size' if code==413 else 'transient' if code>=500 else 'config'
+                    kind=('quota' if code in (402,429) else 'size' if code==413 else
+                          'transient' if code>=500 or code in (408,409) else
+                          'request' if code in (400,422) else 'config')
                     detail=data.get('error',{}).get('message','') if isinstance(data.get('error'),dict) else ''
                     raise Failure(kind, f'{provider} HTTP {code}. '+p.safe_detail(Exception(detail))[:400],code,retry)
                 event=p._usage_event(model,data.get('usageMetadata' if provider=='gemini' else 'usage',{}),response.headers,gemini=provider=='gemini')
@@ -213,18 +232,21 @@ class Selection:
         self.hedge=number('AI_SELECTION_HEDGE_SECONDS',3,.1,30)
         self.budget=number('AI_SELECTION_BLOCK_BUDGET',40,1,180)
         self.cooldown=number('AI_SELECTION_COOLDOWN',60,1,3600)
+        self.cooldown_wait=number('AI_SELECTION_COOLDOWN_WAIT',120,0,300)
+        self.waiting={}
         previous=p._read_json(self.folder/'ai-diagnostics.json',{}) if self.folder else {}
         self.events=previous.get('events',[])[-MAX_EVENTS:];self.started=time.time()
         self.run_id=secrets.token_hex(8)
         for event in self.events:
-            if event.get('status')=='running':event.update(status='interrupted',reason='Intento anterior interrumpido al reiniciar el motor.')
+            if event.get('status') in ('running','waiting'):event.update(status='interrupted',reason='Intento o espera anterior interrumpido al reiniciar el motor.')
         self.cache=root()/'analysis-cache'/'selection'
         self.ttl=number('AI_SELECTION_CACHE_DAYS',7,0,90)*86400
 
     def persist(self):
         if self.folder:
             write(self.folder/'ai-diagnostics.json',{'version':SCHEMA,'options':self.options,
-                'started':self.started,'run':self.run_id,'completed':self.completed,'total':self.total,'events':self.events[-MAX_EVENTS:]})
+                'started':self.started,'run':self.run_id,'completed':self.completed,'total':self.total,
+                'waiting':list(self.waiting.values()),'events':self.events[-MAX_EVENTS:]})
 
     def event(self, row, block, status, **extra):
         item={'id':secrets.token_hex(8),'run':self.run_id,'block':block,'provider':row.get('provider',''),
@@ -261,10 +283,47 @@ class Selection:
         if not failure:state.update(retry_at=0,blocked=False)
         elif failure.kind=='config':state['blocked']=True
         elif failure.kind=='quota' or state['consecutive']>=2:
-            state['retry_at']=time.time()+max(self.cooldown,failure.retry_after or 0)
+            state['retry_at']=time.time()+max(1,failure.retry_after if failure.retry_after is not None else self.cooldown)
         if self.folder:
             # Bound history across old keys/models without exposing their fingerprints.
             write(root()/'ai-provider-health.json',dict(list(self.health.items())[-100:]))
+
+    async def wait_for_provider(self,row,block,limit):
+        """Visible, cancellable cooldown; it never extends an HTTP timeout."""
+        retry_at=self.state(row)['retry_at']
+        self.waiting[block]={**row,'block':block,'retry_at':retry_at}
+        event=self.event(row,block,'waiting',retry_at=retry_at,
+                         reason='Pausa temporal del proveedor; se reanudará automáticamente.')
+        start=time.monotonic();previous=None
+        try:
+            while not self.available(row) and time.monotonic()-start<limit:
+                remaining=max(0,math.ceil(retry_at-time.time()))
+                if remaining<=0:break
+                if remaining!=previous:
+                    self.progress(60+int(15*self.completed/max(1,self.total)),
+                        f'IA: {self.completed}/{self.total} bloques · pausa temporal de {row["provider"]}: {remaining} s. Se reanudará automáticamente.')
+                    previous=remaining
+                await asyncio.sleep(min(1,max(.01,retry_at-time.time()),max(.01,limit-(time.monotonic()-start))))
+            event['status']='resumed'
+        except asyncio.CancelledError:
+            event.update(status='interrupted',reason='Espera interrumpida; los bloques completados se conservan.')
+            raise
+        finally:
+            event['seconds']=round(time.monotonic()-start,3)
+            self.waiting.pop(block,None);self.persist()
+
+    def unavailable_reason(self,last):
+        details=[]
+        for row in self.providers:
+            state=self.state(row)
+            wait=max(0,math.ceil(state.get('retry_at',0)-time.time()))
+            status=('configuración rechazada; pulsa Reintentar para comprobarla de nuevo' if state.get('blocked') else
+                    f'en pausa; próximo intento en {wait} s' if wait else 'intentos agotados en este bloque')
+            reason=state.get('last_error','')
+            details.append(f'{row["provider"]} ({row["model"]}): {status}'+(f' — {reason}' if reason else ''))
+        reason=' | '.join(details) or 'No hay proveedores configurados.'
+        if last and str(last) not in reason:reason=p.safe_detail(last)+' | '+reason
+        return reason+' No quedan respaldos disponibles para este bloque. Los bloques completados se conservan; no vuelvas a subir el video.'
 
     def paths(self,row,payload):
         old=hashlib.sha256((row['provider']+row['model']+p.INSTRUCTIONS+payload).encode()).hexdigest()
@@ -324,7 +383,8 @@ class Selection:
             value=self.cached(row,payload,group)
             if value is not None:
                 self.event(row,block,'cache',seconds=0,matches=len(value));return value
-        tried=set();tasks={};deadline=deadline if deadline is not None else time.monotonic()+self.budget;first=None;invalid=False;skipped=set();last=None
+        attempts={};tasks={};deadline=deadline if deadline is not None else time.monotonic()+self.budget;first=None;invalid=False;skipped=set();last=None
+        wait_left=self.cooldown_wait if depth==0 else 0
         try:
             while time.monotonic()<deadline:
                 for task in sorted([t for t in tasks if t.done()],key=lambda t:getattr(t,'finished_at',0)):
@@ -345,7 +405,9 @@ class Selection:
                     eligible=[]
                     for row in self.order():
                         key=identity(row)
-                        if key in tried or row['strong'] and not invalid:continue
+                        count=attempts.get(key,0)
+                        state=self.state(row)
+                        if count>=2 or count and not state.get('retry_at') or row['strong'] and not invalid:continue
                         if not self.available(row):
                             if key not in skipped:
                                 state=self.state(row);self.event(row,block,'skipped',reason=state.get('last_error','En enfriamiento.'),retry_at=state.get('retry_at',0));skipped.add(key)
@@ -353,17 +415,31 @@ class Selection:
                         eligible.append(row)
                     row=next((r for r in eligible if r['provider'] not in self.busy),None)
                     if row:
-                        tried.add(identity(row));self.busy.add(row['provider']);self.inflight+=1
+                        key=identity(row);attempts[key]=attempts.get(key,0)+1
+                        self.busy.add(row['provider']);self.inflight+=1
                         limit=min(number(row['provider'].upper()+'_SELECTION_TIMEOUT',self.options['timeout'],1,60),deadline-time.monotonic())
                         task=asyncio.create_task(self.attempt(client,row,payload,group,block,limit));tasks[task]=row
                         if first is None:first=time.monotonic()
-                    elif not tasks and not eligible and self.inflight==0:break
+                    elif not tasks and not eligible and self.inflight==0:
+                        cooling=[r for r in self.providers if not self.state(r).get('blocked')
+                                 and (not r['strong'] or invalid) and attempts.get(identity(r),0)<2
+                                 and self.state(r).get('retry_at',0)>time.time()]
+                        if cooling:
+                            row=min(cooling,key=lambda r:self.state(r)['retry_at'])
+                            delay=self.state(row)['retry_at']-time.time()
+                            if 0<delay<=wait_left:
+                                start=time.monotonic()
+                                await self.wait_for_provider(row,block,wait_left)
+                                elapsed=time.monotonic()-start
+                                wait_left=max(0,wait_left-elapsed);deadline+=elapsed
+                                first=None;skipped.clear()
+                                continue
+                        break
                 if tasks:await asyncio.wait(tasks,timeout=.05,return_when=asyncio.FIRST_COMPLETED)
                 elif self.inflight:await asyncio.sleep(.05)
                 else:break
             if time.monotonic()>=deadline:self.event({},block,'budget',reason='Agotado el presupuesto total de espera del bloque.')
-            reason=str(last) if last else 'Proveedores en enfriamiento, bloqueados o sin configurar.'
-            raise p.QuotaError(p.safe_detail(Exception(reason))+' No quedan respaldos disponibles para este bloque. Consulta el registro; los bloques completados se conservan.')
+            raise p.QuotaError(self.unavailable_reason(last))
         finally:
             for task in tasks:
                 if not task.done():task.cancel()
