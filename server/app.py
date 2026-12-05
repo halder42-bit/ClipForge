@@ -7,7 +7,7 @@ from urllib.parse import urlparse,parse_qs
 from pipeline import process, ai_provider, ai_ready, fallback_ready, provider_chain, provider_ready, provider_model, DEFAULT_MODELS, error_message, safe_detail, usage_snapshot, processing_range
 
 from storage import linked_versions, remove_versions
-from ai_selection import options as ai_options, health_snapshot as ai_health, clear_job_cache
+from ai_selection import options as ai_options, health_snapshot as ai_health, clear_job_cache, prepare_retry
 from pipeline import ProcessingError
 from editing import Editor
 from imports import canonical_url, download_video, run_bounded, Cancelled
@@ -256,6 +256,9 @@ class Handler(BaseHTTPRequestHandler):
                 if any(json.loads(f.read_text()).get('status') in ('downloading','probing','converting') for f in PREVIEW_ROOT.glob('*/preview.json')):
                     return self.reply({'error':'Espera a que termine la importación.'},409)
                 if job['config']['mode']=='semantic' and not ai_ready():return self.reply({'error':'Configura la clave de IA en .env y reinicia el motor.'},400)
+                if job['config']['mode']=='semantic':
+                    try:prepare_retry()
+                    except (OSError,ValueError,ProcessingError) as exc:return self.reply({'error':safe_detail(exc)},400)
                 save(folder,status='queued',message='Reintentando desde el avance guardado',error_detail='',progress=0)
                 POOL.submit(work,folder,job['config'])
             return self.reply({'ok':True})

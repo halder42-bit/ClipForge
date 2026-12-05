@@ -1,4 +1,4 @@
-# ClipForge 0.18.0
+# ClipForge 0.18.1
 
 Estudio privado de un solo usuario para convertir streams en clips y editar cada resultado. Interfaz HTML/CSS/JavaScript y motor Python con FFmpeg, Faster Whisper y yt-dlp. No incluye cuentas multiusuario ni base de datos SQL: guarda videos y JSON en volúmenes Docker.
 
@@ -76,12 +76,14 @@ La cadena configurada por defecto es Gemini → Groq → Cloudflare → OpenRout
 
 En **Crear clips → Velocidad y respaldos de IA** puedes elegir antes de crear el trabajo:
 
-- **Tiempo por intento:** 10 s predeterminados, un intento por proveedor/modelo y bloque. Un límite demasiado corto puede descartar una respuesta útil; se ve en el registro. El presupuesto de espera total es de 40 s por bloque, incluidas sus subdivisiones. No es el tiempo total del stream: Whisper local, todos los bloques y FFmpeg necesitan su propio tiempo.
+- **Tiempo por intento:** 10 s predeterminados. Un límite demasiado corto puede descartar una respuesta útil; se ve en el registro. Las consultas comparten un presupuesto de 40 s por bloque, incluidas sus subdivisiones. Si todos los respaldos están en pausa temporal, hay hasta 120 s adicionales de espera visible para reanudar automáticamente, con un máximo de dos intentos por proveedor/modelo en el bloque. `AI_SELECTION_COOLDOWN_WAIT` ajusta esa espera (0–300 s; 0 la desactiva). No es el tiempo total del stream: Whisper local, todos los bloques y FFmpeg necesitan su propio tiempo.
 - **Rápido:** tras 3 s se puede adelantar otra IA, si hay un cupo libre. Gana la primera respuesta válida; se cancela la espera de las restantes. Máximo dos solicitudes en vuelo entre todos los bloques. La cancelación cierra la conexión local, pero no garantiza detener el cálculo remoto ni devolver cuota.
 - **Ahorro:** espera a que termine cada intento del bloque antes del respaldo. Usa **1 bloque simultáneo** si quieres una única solicitud a la vez; con 2 pueden consultarse proveedores para bloques distintos.
 - **Orden adaptativo:** combina tiempo y proporción de respuestas válidas de los últimos 20 intentos por proveedor/modelo. También puedes conservar el orden de `.env`. Solo se comparan los proveedores que tienen mediciones; no hay llamadas extra para medirlos.
 
-Dos fallos seguidos pausan un proveedor durante 60 s; cuota agotada lo pausa inmediatamente y `Retry-After` puede ampliar la espera. Al vencer, la siguiente solicitud real prueba su recuperación, de una en una por proveedor. Una clave, modelo o permiso rechazado queda marcado hasta cambiar clave/modelo y reiniciar el motor; los demás respaldos continúan. El registro muestra el error y la omisión. Si todos fallan o se alcanza el presupuesto, el trabajo se detiene con el motivo visible y conserva el avance.
+Dos fallos seguidos pausan un proveedor durante 60 s; cuota agotada lo pausa inmediatamente. Si el proveedor devuelve `Retry-After`, se respeta su espera concreta, sin imponerle otros 60 s. Al vencer, la siguiente solicitud real prueba su recuperación, de una en una por proveedor. Una clave, modelo o permiso rechazado se omite en el resto del análisis; **Reintentar** permite comprobarlo de nuevo sin borrar mediciones, transcripción ni bloques terminados. Cambiar la clave/modelo también renueva su estado. Los errores de solicitud HTTP 400/422 ya no bloquean permanentemente al proveedor para otros bloques.
+
+El panel muestra **Pausa temporal de IA** y la cuenta atrás cuando puede continuar solo. Si la cuota exige esperar más que el límite automático, o los proveedores siguen rechazando las consultas, se detiene con el motivo y tiempo restante de cada proveedor. Reintentar nunca borra ni salta un `Retry-After` vigente. Una cuota diaria agotada o una clave inválida debe resolverse en el proveedor; no se habilita pago ni se inventan resultados para completar el stream.
 
 **Análisis de IA → Ver registro** muestra proveedor, modelo, bloque, hora, duración, caché, respuesta elegida y motivo de cada fallo/cancelación. Se mantiene al cerrar la página, al reintentar y al abrir desde Mis streams; guarda las últimas 400 entradas y muestra las últimas 100. El estado y los tiempos medios de proveedores se consultan también en el panel de opciones. No se envían claves ni cabeceras de autorización a la interfaz.
 

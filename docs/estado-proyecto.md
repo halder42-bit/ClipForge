@@ -1,6 +1,14 @@
-# Estado de ClipForge — 0.18.0
+# Estado de ClipForge — 0.18.1
 
-Base de esta entrega: main 0.16.0, commit d7cc8f903e8bb71cfcfc7a349aa26cbc7209f398.
+Base de esta entrega: main 0.18.0, commit 47263a52ca44ef66de9b7cc7d2dbf76d0961f4ef.
+
+## Entrega 0.18.1 — Reintento de streams detenido por proveedores
+
+El usuario reportó detención en 18/46 bloques y reintentos fallidos al instante. El selector salía sin consultar al encontrar todos los proveedores en pausa o bloqueados; HTTP 400/422 también podía dejar un bloqueo permanente, y el endpoint de reintento no permitía comprobarlo de nuevo.
+
+El parche espera pausas temporales de forma visible y acotada (120 s adicionales por bloque, máximo dos intentos por proveedor/modelo). Respeta Retry-After sin añadir otros 60 s, conserva los intentos HTTP de 10 s y las dos solicitudes simultáneas. Reintentar permite una nueva comprobación de configuraciones bloqueadas, sin reiniciar límites de cuota ni borrar mediciones. La transcripción y los bloques válidos mantienen sus claves de caché. Los fallos que persistan muestran proveedor, motivo y tiempo restante.
+
+Regresión controlada 18/46, HTTP de reintento con transcripción guardada y caché, errores de solicitud/autenticación, cuotas prolongadas, recuperación concurrente, cancelación y estado visible en la web. Los checks de publicación incluyen la batería existente y el recorrido del botón Reintentar. No se utilizan claves reales ni se afirma validación en el Windows del usuario. Compatible con rollback a v0.18.0; sus etiquetas se conservan y no hay migración de datos.
 
 ## Entrega 0.18.0 — Fase 5
 

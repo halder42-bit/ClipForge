@@ -245,3 +245,7 @@ Una respuesta HTTP exitosa no basta: debe contener JSON completo, lista de clips
 8. Abrir un clip existente, aplicar Clips Fuego Sencillos y revisar el resultado con cortes/subtítulos/logo. El editor y las plantillas deben conservar las funciones de las fases anteriores.
 
 Las pruebas automatizadas simulan latencias y respuestas de proveedores y prueban el flujo de UI con datos controlados: no certifican la rapidez, cuotas ni calidad de las cuentas reales del usuario. La precisión de los clips requiere revisar su contenido. No se promete que un stream completo termine en 10 s. Volver a v0.17.0 conserva datos y recupera el selector previo.
+
+## Parche de recuperación 0.18.1
+
+La fase 5 se conserva. El reintento ahora comprueba bloqueos de configuración y espera pausas temporales con cuenta atrás, sin saltarse Retry-After ni repetir transcripción o bloques válidos. Consultar README y ACTUALIZAR-WINDOWS para los límites vigentes y la aceptación del caso 18/46.
