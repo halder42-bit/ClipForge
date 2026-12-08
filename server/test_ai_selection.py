@@ -404,6 +404,11 @@ class SelectionTests(unittest.IsolatedAsyncioTestCase):
                 with self.assertRaises(a.Failure) as error:await a.request(client,row,'text',1,lambda *x:None)
                 self.assertEqual(error.exception.kind,kind);self.assertEqual(error.exception.retry_after,180)
                 self.assertNotIn(ENV['GEMINI_API_KEY'],str(error.exception))
+        # Outage responses need not use the provider's usual JSON schema.
+        for body in (b'[]',b'<html>Service temporarily unavailable</html>'):
+            async with httpx.AsyncClient(transport=httpx.MockTransport(lambda req:httpx.Response(503,content=body))) as client:
+                with self.assertRaises(a.Failure) as error:await a.request(client,row,'text',1,lambda *x:None)
+                self.assertEqual(error.exception.kind,'transient')
         for malformed in [[],{'candidates':'wrong'},{'candidates':[{'finishReason':'MAX_TOKENS'}]}]:
             async with httpx.AsyncClient(transport=httpx.MockTransport(lambda req:httpx.Response(200,json=malformed))) as client:
                 with self.assertRaises(a.Failure):await a.request(client,row,'text',1,lambda *x:None)

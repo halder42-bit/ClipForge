@@ -209,13 +209,13 @@ async def request(client, row, payload, timeout, on_usage):
                     if len(raw)>1024*1024:raise Failure('invalid','La respuesta supera el límite de 1 MB.',code)
                 try:data=json.loads(raw)
                 except (ValueError, UnicodeError):data={}
-                if not isinstance(data,dict):raise Failure('invalid','El proveedor devolvió un JSON inesperado.',code)
                 if code>=400:
                     kind=('quota' if code==429 else 'size' if code==413 else
                           'transient' if code>=500 or code in (408,409) else
                           'request' if code in (400,422) else 'config')
-                    detail=data.get('error',{}).get('message','') if isinstance(data.get('error'),dict) else ''
+                    detail=data.get('error',{}).get('message','') if isinstance(data,dict) and isinstance(data.get('error'),dict) else ''
                     raise Failure(kind, f'{provider} HTTP {code}. '+p.safe_detail(Exception(detail))[:400],code,retry)
+                if not isinstance(data,dict):raise Failure('invalid','El proveedor devolvió un JSON inesperado.',code)
                 event=p._usage_event(model,data.get('usageMetadata' if provider=='gemini' else 'usage',{}),response.headers,gemini=provider=='gemini')
                 on_usage(provider,event)
                 if provider=='gemini':
