@@ -16,8 +16,11 @@ const api=c.window.AIStatus,strings=n=>n.textContent+' '+n.children.map(strings)
  api.renderJob({name:'Prueba',status:'running',stage:'transcribe',config:{mode:'semantic'}});
  assert.match(get('aiLogSummary').textContent,/Transcribiendo en tu equipo/);assert.equal(get('aiLogPanel').classList.contains('hidden'),false);
  api.renderJob({name:'Prueba',status:'running',stage:'select',config:{mode:'semantic'},ai_diagnostics:{completed:18,total:46,waiting:[{provider:'gemini',retry_at:Date.now()/1000+30}],events:[{block:19,provider:'gemini',status:'waiting',started:Date.now()/1000,reason:'Pausa temporal'}]}});
- assert.match(get('aiLogSummary').textContent,/Pausa temporal.*reanudación automática.*18\/46/);
+ assert.match(get('aiLogSummary').textContent,/Pausa temporal.*intento automático.*18\/46/);
  assert.match(strings(get('aiLogRows')),/Esperando al proveedor/);
+ assert.match(get('aiLimitsHint').textContent,/hasta que tú lo pauses/);
+ api.renderJob({status:'paused',stage:'select',config:{mode:'semantic'},ai_diagnostics:{completed:20,total:21}});
+ assert.match(get('aiLogSummary').textContent,/pausado por ti.*20\/21/);
  api.renderJob({name:'Prueba',status:'failed',stage:'select',config:{mode:'semantic'},ai_diagnostics:{completed:1,total:3,events:[{block:2,provider:'gemini',model:'flash',status:'timeout',started:1,seconds:10,reason:'<img src=x onerror=alert(1)>'},{block:2,provider:'groq',model:'fast',status:'selected',started:2,seconds:1.2,matches:1}]}});
  assert.match(get('aiLogSummary').textContent,/detenido.*1\/3/);assert.equal(get('aiLogRows').children.length,2);
  assert.match(strings(get('aiLogRows')),/Respuesta elegida/);assert.match(strings(get('aiLogRows')),/10.0 s/);

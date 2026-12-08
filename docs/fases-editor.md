@@ -249,3 +249,7 @@ Las pruebas automatizadas simulan latencias y respuestas de proveedores y prueba
 ## Parche de recuperación 0.18.1
 
 La fase 5 se conserva. El reintento ahora comprueba bloqueos de configuración y espera pausas temporales con cuenta atrás, sin saltarse Retry-After ni repetir transcripción o bloques válidos. Consultar README y ACTUALIZAR-WINDOWS para los límites vigentes y la aceptación del caso 18/46.
+
+## Recuperación continua 0.18.2
+
+Sustituye el límite de recuperación descrito en 0.18.1. Sobrecarga, cuota temporal, conexión o timeout dejan el bloque pendiente y programan otra ronda automáticamente, sin límite de rondas. Los intentos siguen siendo cortos y el enfriamiento respeta Retry-After. El progreso y la transcripción permanecen; una pausa voluntaria permite liberar el worker y continuar luego. Los errores de configuración o de contenido inválido mantienen su diagnóstico real. Ver README y ACTUALIZAR-WINDOWS para uso y comprobaciones vigentes.

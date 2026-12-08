@@ -1,6 +1,6 @@
 # Actualizar y recuperar ClipForge en Windows
 
-Versión vigente: **0.18.1**. Ejecuta todo en la carpeta ORIGINAL del proyecto, donde están `.env` y `compose.yaml`, con Docker Desktop abierto. Conserva el mismo nombre de proyecto Compose y los mismos volúmenes. Espera a que terminen análisis, importaciones y ediciones.
+Versión vigente: **0.18.2**. Ejecuta todo en la carpeta ORIGINAL del proyecto, donde están `.env` y `compose.yaml`, con Docker Desktop abierto. Conserva el mismo nombre de proyecto Compose y los mismos volúmenes. Espera a que terminen importaciones y ediciones; termina o pausa el análisis de IA antes de reconstruir el motor.
 
 ## Actualizar
 
@@ -12,7 +12,7 @@ docker compose up -d --build
 docker compose ps
 ```
 
-Si hay cambios locales, consérvalos antes de cambiar de rama; no uses reset/clean para descartarlos. Si tienes el hook instalado con `instalar-git-pull-auto.ps1`, un pull con cambios ya reconstruye Docker. La reconstrucción manual también sirve si el hook no está instalado o el pull no trajo cambios. Abre http://localhost:8000 y pulsa Ctrl+F5: interfaz y motor deben mostrar 0.18.1.
+Si hay cambios locales, consérvalos antes de cambiar de rama; no uses reset/clean para descartarlos. Si tienes el hook instalado con `instalar-git-pull-auto.ps1`, un pull con cambios ya reconstruye Docker. La reconstrucción manual también sirve si el hook no está instalado o el pull no trajo cambios. Abre http://localhost:8000 y pulsa Ctrl+F5: interfaz y motor deben mostrar 0.18.2.
 
 `actualizar.bat` reconstruye el código ya descargado, conserva `.env` y muestra la versión desde VERSION. No descarga cambios Git ni agrega claves/orígenes a tu configuración. Si cambias `.env`, aplica `docker compose up -d --force-recreate`. No uses `docker compose down -v`.
 
@@ -37,13 +37,23 @@ Necesitas espacio suficiente. Comprueba que el archivo existe y puede listarse c
 
 Conserva tus claves actuales. Abre **Crear clips → Velocidad y respaldos de IA**: el valor inicial es 10 s. El modo Rápido puede consumir cuota de dos solicitudes; Ahorro con 1 bloque evita la carrera. Los antiguos intervalos de 15/65 s ya no se usan para sacar clips. El límite es por intento, no para toda la transcripción/renderización del stream.
 
-Analiza un tramo corto con criterio de IA y abre **Ver registro**. Debe mostrar los intentos y sus tiempos; un fallo de cuota debe omitir ese proveedor y conservar los bloques terminados. Puedes cerrar y volver desde Mis streams sin perder el registro. Si todos fallan, revisa el detalle y reintenta después del enfriamiento. No cambies ni invalides claves reales solo para probar fallos.
+Analiza un tramo corto con criterio de IA y abre **Ver registro**. Debe mostrar los intentos y sus tiempos; un fallo de cuota debe omitir ese proveedor y conservar los bloques terminados. Puedes cerrar y volver desde Mis streams sin perder el registro. Si todos tienen fallos temporales, debe aparecer una cuenta atrás y seguir reintentando automáticamente. No cambies ni invalides claves reales solo para probar fallos.
 
-## Recuperar un análisis detenido (0.18.1)
+## Recuperar un análisis detenido (0.18.2)
 
-Actualiza, recarga con Ctrl+F5, abre el stream en **Mis streams** y pulsa **Reintentar sin subir de nuevo**. Conserva la transcripción y las selecciones anteriores. Si solo hay una pausa temporal, verás su cuenta atrás y la reanudación automática (hasta 120 s adicionales por bloque). Si una cuota dura más o la configuración sigue rechazada, aparecerá el motivo y tiempo restante por proveedor. Reintentar vuelve a comprobar bloqueos de configuración, pero no ignora los límites de cuota. No necesitas cambiar `.env` ni borrar archivos de estado.
+Actualiza, recarga con Ctrl+F5 y abre el stream en **Mis streams**. Si quedó detenido con una versión anterior, pulsa **Reintentar sin subir de nuevo** una sola vez. Conserva la transcripción y las selecciones anteriores. Desde 0.18.2, sobrecargas HTTP 503, cuotas HTTP 429, fallos de conexión y tiempos agotados dejan el trabajo pendiente con un próximo intento automático, sin el antiguo máximo de dos intentos/120 s. No necesitas cambiar `.env` ni borrar archivos de estado.
 
-Puedes volver al código 0.18.0 con `git switch --detach v0.18.0` y `docker compose up -d --build`, aunque reaparecerá el defecto de recuperación corregido. Los datos siguen siendo compatibles.
+Comprueba lo siguiente:
+
+1. En una pausa temporal, el análisis debe seguir activo y mostrar los bloques completados y una cuenta atrás. No debe pedir Reintentar.
+2. Al recuperarse un proveedor, debe avanzar desde el bloque pendiente y exportar al completar todos los bloques. El registro identifica cada intento y su resultado.
+3. Cierra y vuelve a abrir la página: debe conservar el análisis activo y su avance.
+4. Pulsa **Pausar análisis** si quieres detenerlo tú. Después debe aparecer **Continuar análisis**; al pulsarlo, retoma el avance guardado sin omitir `Retry-After`.
+5. Una clave/modelo/facturación rechazados en todos los respaldos siguen mostrando un error real que necesita corregirse. Esperar no arregla credenciales inválidas.
+
+Si apagas o reconstruyes el motor durante un análisis activo, conserva los checkpoints, pero tendrás que reanudarlo desde Mis streams. La recuperación continua se refiere a fallos temporales de las IAs mientras el motor está funcionando.
+
+Puedes volver al código 0.18.1 con `git switch --detach v0.18.1` y `docker compose up -d --build`, aunque reaparecerá el límite de recuperación anterior. Las etiquetas se conservan y los datos siguen siendo compatibles.
 
 ## Volver al selector anterior (0.17.0)
 
