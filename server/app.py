@@ -7,7 +7,7 @@ from urllib.parse import urlparse,parse_qs
 from pipeline import process, ai_provider, ai_ready, fallback_ready, provider_chain, provider_ready, provider_model, DEFAULT_MODELS, error_message, safe_detail, usage_snapshot, processing_range
 
 from storage import linked_versions, remove_versions
-from ai_selection import options as ai_options, health_snapshot as ai_health, clear_job_cache, prepare_retry
+from ai_selection import options as ai_options, health_snapshot as ai_health, clear_job_cache, prepare_retry, SelectionPaused
 from pipeline import ProcessingError
 from editing import Editor
 from imports import canonical_url, download_video, run_bounded, Cancelled
@@ -113,7 +113,10 @@ def save(folder, **changes):
 for path in ROOT.glob('*/job.json'):
     state=json.loads(path.read_text())
     if state['status'] in ('running','queued','uploading'):
-        save(path.parent,status='failed',message='El servidor se reinició. Pulsa Reintentar si el video terminó de subir.')
+        if state.get('pause_requested'):
+            save(path.parent,status='paused',pause_requested=False,message='Análisis pausado por ti. Los bloques completados se conservan.')
+        else:
+            save(path.parent,status='failed',message='El servidor se reinició. Pulsa Reintentar si el video terminó de subir.')
 
 for meta in PREVIEW_ROOT.glob('*/preview.json'):
     try:
@@ -124,9 +127,17 @@ for meta in PREVIEW_ROOT.glob('*/preview.json'):
         shutil.rmtree(meta.parent,ignore_errors=True)
 
 def work(folder,config):
+    def update(**changes):
+        with LOCK:
+            # Serialize the last selection -> export transition with /pause.
+            if changes.get('stage') and json.loads((folder/'job.json').read_text()).get('pause_requested'):
+                raise SelectionPaused('Análisis pausado por ti. Los bloques completados se conservan.')
+            return save(folder,**changes)
     try:
         save(folder,status='running')
-        process(folder,config,lambda **kw:save(folder,**kw))
+        process(folder,config,update)
+    except SelectionPaused as exc:
+        save(folder,status='paused',pause_requested=False,message=str(exc),error_detail='')
     except Exception as exc:
         state=json.loads((folder/'job.json').read_text())
         detail=safe_detail(exc)
@@ -243,23 +254,34 @@ class Handler(BaseHTTPRequestHandler):
             target=f'/jobs/{m[1]}/files/{m[2]}'; exp=int(time.time())+3600
             sig=hmac.new(TOKEN.encode(),f'{target}:{exp}'.encode(),hashlib.sha256).hexdigest()
             return self.reply({'url':f'{target}?expires={exp}&signature={sig}'})
+        pause=re.fullmatch(r'/jobs/([a-f0-9]{32})/pause',path)
+        if pause:
+            with LOCK:
+                folder=ROOT/pause[1]
+                if not (folder/'job.json').exists():return self.reply({'error':'Trabajo no encontrado.'},404)
+                job=json.loads((folder/'job.json').read_text())
+                if job['status']!='running' or job.get('stage')!='select' or job['config']['mode']!='semantic':
+                    return self.reply({'error':'Solo se puede pausar la selección de momentos con IA.'},409)
+                # Remains active until the worker has cancelled requests and released slots.
+                save(folder,pause_requested=True)
+            return self.reply({'ok':True})
         retry=re.fullmatch(r'/jobs/([a-f0-9]{32})/retry',path)
         if retry:
             with LOCK:
                 folder=ROOT/retry[1]
                 if not (folder/'job.json').exists():return self.reply({'error':'Trabajo no encontrado.'},404)
                 job=json.loads((folder/'job.json').read_text())
-                if job['status']!='failed':return self.reply({'error':'Solo se pueden reintentar trabajos fallidos.'},409)
+                if job['status'] not in ('failed','paused'):return self.reply({'error':'Solo se pueden reanudar trabajos pausados o fallidos.'},409)
                 if not (folder/'source.video').exists():return self.reply({'error':'La subida no se completó. Elimina este trabajo y vuelve a subir el video.'},400)
                 if any(json.loads(f.read_text())['status'] in ('uploading','queued','running') for f in ROOT.glob('*/job.json')):
                     return self.reply({'error':'Ya hay un trabajo activo. Espera a que termine.'},409)
                 if any(json.loads(f.read_text()).get('status') in ('downloading','probing','converting') for f in PREVIEW_ROOT.glob('*/preview.json')):
                     return self.reply({'error':'Espera a que termine la importación.'},409)
                 if job['config']['mode']=='semantic' and not ai_ready():return self.reply({'error':'Configura la clave de IA en .env y reinicia el motor.'},400)
-                if job['config']['mode']=='semantic':
+                if job['config']['mode']=='semantic' and job['status']=='failed':
                     try:prepare_retry()
                     except (OSError,ValueError,ProcessingError) as exc:return self.reply({'error':safe_detail(exc)},400)
-                save(folder,status='queued',message='Reintentando desde el avance guardado',error_detail='',progress=0)
+                save(folder,status='queued',pause_requested=False,message='Continuando desde el avance guardado',error_detail='',progress=0)
                 POOL.submit(work,folder,job['config'])
             return self.reply({'ok':True})
         if path in ('/previews','/imports'):

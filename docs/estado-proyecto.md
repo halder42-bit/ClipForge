@@ -1,6 +1,16 @@
-# Estado de ClipForge — 0.18.1
+# Estado de ClipForge — 0.18.2
 
-Base de esta entrega: main 0.18.0, commit 47263a52ca44ef66de9b7cc7d2dbf76d0961f4ef.
+Base de esta entrega: main 0.18.1, commit ba068e09f6cfdce0ffe24c00f02425c7935d7ede.
+
+## Entrega 0.18.2 — Recuperación continua de análisis
+
+El caso reportado llegó a 20/21 bloques: Gemini HTTP 503, timeouts en respaldos y el límite de dos intentos de 0.18.1 convertían una pausa temporal en un fallo definitivo. Ahora los bloques pendientes reanudan nuevas rondas automáticamente hasta recuperarse o hasta una pausa voluntaria. El timeout HTTP sigue siendo 10 s y el presupuesto de 40 s corresponde a cada ronda, no a la duración total del trabajo. La variable antigua COOLDOWN_WAIT se ignora.
+
+El enfriamiento progresivo evita consultas repetidas durante una caída; Retry-After prevalece, incluso en pausas largas. El estado running permanece durante la espera, con contador de bloques, cuenta atrás y eventos. Solo se cancelan por fallo definitivo las consultas sin alternativas viables: credenciales/permisos/modelos/facturación rechazados o respuestas/solicitudes inválidas. Las cuotas HTTP 429 y errores 5xx/conexión/timeout son recuperables; HTTP 402 exige revisar la cuenta.
+
+Pausar análisis es una acción autenticada durante selección: marca una solicitud de pausa, cancela las consultas/esperas y después libera el worker con estado paused. Continuar usa el mismo trabajo y conserva transcripción, caché y enfriamientos. El estado paused persiste al reiniciar; si se apaga el motor durante un trabajo activo sin pausarlo, se conservan los checkpoints y se requiere reanudar desde Mis streams. No se añade un servicio de recuperación tras reinicios en este parche.
+
+Validación focalizada: 20/21 con varias rondas fallidas y recuperación automática, 18/46 desde caché, Retry-After de una hora sin solicitudes anticipadas, pausa/continuación por HTTP con transcripción local, límites de concurrencia, cancelación de consultas, errores definitivos y UI. La CI de publicación ejecuta regresión completa y navegador. No utiliza cuotas reales ni supone acceso al Docker del usuario. Sin migración; rollback v0.18.1 conservado.
 
 ## Entrega 0.18.1 — Reintento de streams detenido por proveedores
 

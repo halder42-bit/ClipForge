@@ -32,8 +32,26 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),asse
   assert.match(await page.locator('#aiLogSummary').textContent(),/1\/2 bloques/);assert.match(await page.locator('#aiLogRows').textContent(),/Respuesta elegida/);assert.match(await page.locator('#aiLogRows').textContent(),/Tiempo agotado/);
   assert.match(await page.locator('#aiLogRows').textContent(),/8.0 s/);
   await page.evaluate(()=>applyTheme('dark'));await page.locator('#aiLogPanel').scrollIntoViewIfNeeded();await page.screenshot({path:'test-artifacts/ai-log-desktop.png'});
+  // Temporary outages remain running at 20/21: no retry action is required.
+  state({status:'running',stage:'select',progress:74,message:'Pausa temporal; próximo intento automático'},{completed:20,total:21,waiting:[{provider:'gemini',block:21,retry_at:Date.now()/1000+180}],events});
+  await page.evaluate(()=>poll());
+  assert.match(await page.locator('#aiLogSummary').textContent(),/intento automático.*20\/21/);
+  assert.equal(await page.locator('#failureActions').isVisible(),false);
+  assert.equal(await page.locator('#processing').isVisible(),true);
+  await page.reload();await page.waitForFunction(()=>document.getElementById('aiLogSummary').textContent.includes('20/21'));
+  assert.equal(await page.locator('#pauseAnalysis').isVisible(),true);
+  assert.equal(await page.locator('#failureActions').isVisible(),false);
+  await page.locator('#pauseAnalysis').click();
+  await page.waitForFunction(()=>document.getElementById('pauseAnalysis').textContent.includes('Pausando'));
+  assert.equal(JSON.parse(fs.readFileSync(path.join(root,id,'job.json'))).pause_requested,true);
+  state({status:'paused',pause_requested:false,message:'Análisis pausado por ti. Los bloques completados se conservan.'},{completed:20,total:21,waiting:[],events});
+  await page.evaluate(()=>poll());
+  assert.match(await page.locator('#aiLogSummary').textContent(),/pausado por ti/);
+  assert.match(await page.locator('#retry').textContent(),/Continuar análisis/);
+  assert.equal(await page.locator('#failureDiagnostic').isVisible(),false);
+  await page.screenshot({path:'test-artifacts/ai-pause-resume.png'});
   const dangerous='<img src=x onerror="window.injected=true">';events.push({id:'3',block:2,provider:'groq',model:'openai/gpt-oss-120b',status:'quota',started:now,seconds:.5,reason:'HTTP 429 · '+dangerous});
-  state({status:'failed',stage:'select',message:'No quedan respaldos disponibles.',error_detail:'HTTP 429'},{completed:1,total:2,events});await page.evaluate(()=>poll());
+  state({status:'failed',stage:'select',message:'No quedan respaldos disponibles.',error_detail:'HTTP 401'},{completed:1,total:2,events});await page.evaluate(()=>poll());
   assert.match(await page.locator('#notice').textContent(),/No quedan respaldos/);assert.match(await page.locator('#aiLogSummary').textContent(),/detenido/);await page.locator('#retry').waitFor({state:'visible'});
   assert.equal(await page.locator('#aiLogRows img').count(),0);assert.equal(await page.evaluate(()=>window.injected),undefined);
   // The button resumes the same job and makes the temporary wait visible.
@@ -45,9 +63,10 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),asse
    await route.fulfill({contentType:'application/json',body:'{"ok":true}'});
   });
   await page.locator('#retry').click();
-  await page.waitForFunction(()=>document.getElementById('aiLogSummary').textContent.includes('reanudación automática'));
+  await page.waitForFunction(()=>document.getElementById('aiLogSummary').textContent.includes('intento automático'));
   assert.equal(retries,1);assert.equal(await page.locator('#failureActions').isVisible(),false);
   assert.equal(await page.locator('#notice').textContent(),'');
+  await page.locator('#aiLogDetails summary').click();
   assert.match(await page.locator('#aiLogRows').textContent(),/Esperando al proveedor/);
   await page.screenshot({path:'test-artifacts/ai-retry-wait.png'});
   events.at(-1).status='resumed';events.at(-1).seconds=60;

@@ -1,5 +1,13 @@
 # Historial de versiones
 
+## 0.18.2 — Continuar automáticamente ante fallos temporales de IA
+
+- El análisis permanece activo al agotar una ronda por sobrecarga, cuota temporal, timeout o conexión: espera y reintenta los bloques pendientes sin exigir otro clic. Corrige la detención en 20/21 bloques tras el límite de recuperación de 0.18.1.
+- Conserva transcripción, selecciones y caché. Mantiene 10 s por intento, dos consultas globales y una por proveedor; las rondas duran hasta 40 s. Los enfriamientos son progresivos y respetan Retry-After, incluso si supera los antiguos 120 s.
+- Cuenta atrás y registro visibles durante toda la espera. Pausar análisis / Continuar análisis permiten parar voluntariamente y recuperar el avance; al pausar se cancelan solicitudes en vuelo y se libera el worker.
+- Credenciales, permisos y facturación rechazados, solicitudes inválidas y respuestas sin JSON válido mantienen errores explícitos. No se convierten en un bucle de consultas sin solución.
+- AI_SELECTION_COOLDOWN_WAIT queda obsoleto y se ignora, sin requerir cambios de .env. No se modifican modelos, claves, plantillas ni rutas de pago. Sin migración de datos; rollback a v0.18.1.
+
 ## 0.18.1 — Recuperación del análisis de IA
 
 - Corrige el reintento que fallaba de inmediato al reutilizar todos los proveedores en pausa o bloqueados.
