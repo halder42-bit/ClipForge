@@ -31,12 +31,12 @@ class SelectionTests(unittest.IsolatedAsyncioTestCase):
         self.env=patch.dict(os.environ,{**ENV,'DATA_DIR':self.temp.name},clear=True);self.env.start()
         self.folder=self.root/'job';self.folder.mkdir();self.calls=[];self.progress=[]
     def tearDown(self):self.env.stop();self.temp.cleanup()
-    async def run_selection(self,handler,segments=SEG,criterion='historias',folder=None,settings=None,single_round=False):
+    async def run_selection(self,handler,segments=SEG,criterion='historias',folder=None,settings=None,single_round=False,progress=None):
         async def transport(client,row,payload,timeout,on_usage):
             self.calls.append((row['provider'],row['model'],json.loads(payload)))
             return await handler(row,json.loads(payload))
         with patch('ai_selection.request',side_effect=transport):
-            engine=a.Selection(folder or self.folder,lambda n,m:self.progress.append((n,m)),None,settings)
+            engine=a.Selection(folder or self.folder,progress or (lambda n,m:self.progress.append((n,m))),None,settings)
             if single_round:
                 engine.criterion=criterion;engine.total=1
                 async with httpx.AsyncClient() as client:result=await engine.ask(client,segments,1)
@@ -120,16 +120,23 @@ class SelectionTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_18_of_46_saved_blocks_resume_during_cooldown_without_repeating_calls(self):
         segments=[{'start':i*160+30,'end':i*160+40,'text':f'Historia {i}'} for i in range(46)]
-        engine=a.Selection(self.folder,lambda *x:None,None)
-        for segment in segments[:18]:
-            group=[s for s in segments if s['end']>segment['start'] and s['start']<segment['start']+180]
-            payload=json.dumps({'criterio':'historias','transcripcion':group},ensure_ascii=False)
-            engine.save_cache(engine.providers[0],payload,[])
-        for row in engine.providers:engine.record(row,.1,a.Failure('quota','HTTP 429',429,1))
-        saved={f.name:f.read_bytes() for f in self.folder.glob('selection-*.json')}
-        async def recovered(row,data):return EMPTY
-        with patch.dict(os.environ,{'AI_SELECTION_BLOCK_SECONDS':'180'}):
-            _,engine=await self.run_selection(recovered,segments)
+        clock=[time.time()]
+        def progress(n,message):
+            self.progress.append((n,message))
+            # Advance only after the wait is visible. Reading 18 cache files may
+            # take longer than the fixture's cooldown on a busy CI runner.
+            if 'pausa temporal' in message:clock[0]+=2
+        with patch('ai_selection.time.time',side_effect=lambda:clock[0]):
+            engine=a.Selection(self.folder,lambda *x:None,None)
+            for segment in segments[:18]:
+                group=[s for s in segments if s['end']>segment['start'] and s['start']<segment['start']+180]
+                payload=json.dumps({'criterio':'historias','transcripcion':group},ensure_ascii=False)
+                engine.save_cache(engine.providers[0],payload,[])
+            for row in engine.providers:engine.record(row,.1,a.Failure('quota','HTTP 429',429,1))
+            saved={f.name:f.read_bytes() for f in self.folder.glob('selection-*.json')}
+            async def recovered(row,data):return EMPTY
+            with patch.dict(os.environ,{'AI_SELECTION_BLOCK_SECONDS':'180'}):
+                _,engine=await self.run_selection(recovered,segments,progress=progress)
         self.assertEqual((engine.completed,engine.total),(46,46))
         self.assertEqual(len(self.calls),28)
         self.assertTrue(all(c[2]['transcripcion'][0]['start']>=18*160 for c in self.calls))
